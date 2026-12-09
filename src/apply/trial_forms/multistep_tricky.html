@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>Platform Engineer - Initech</title>
+<script src="_submit.js"></script>
+<h2>Platform Engineer — Initech</h2><div id=errors></div>
+<form id=f onsubmit="return fakeSubmit(this, 'We have received your application. Thank you for applying!')">
+ <section id=p1>
+  <div class=form-group><label for=n>Full Name *</label><input id=n name=name required></div>
+  <div class=form-group><label for=e>Email Address *</label><input id=e name=email type=email required></div>
+  <div class=form-group><label for=c>Current Location (City) *</label><input id=c name=city required></div>
+  <button type=button onclick="if(f.name.value&&f.email.value&&f.city.value){p1.style.display='none';p2.style.display='block'}">Next</button>
+ </section>
+ <section id=p2 style="display:none">
+  <div class=form-group><label for=ed>Highest level of education *</label>
+   <select id=ed name=edu required><option value="">--</option><option>High School</option><option>Bachelors (B.E./B.Tech)</option><option>Masters</option><option>PhD</option></select></div>
+  <div class=form-group><label for=ctc>Expected CTC (LPA) *</label><input id=ctc name=ctc type=number required></div>
+  <fieldset><legend>Do you hold an active government security clearance? *</legend>
+   <label><input type=radio name=clear value=y required> Yes</label><label><input type=radio name=clear value=n> No</label></fieldset>
+  <div class=form-group><label for=k8s>Years of experience with Kubernetes *</label><input id=k8s name=k8s type=number required></div>
+  <div class=form-group><label for=gpa>CGPA</label><input id=gpa name=gpa></div>
+  <button type=submit>Submit</button>
+ </section>
+</form>

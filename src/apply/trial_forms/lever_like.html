@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>Backend Engineer - Globex</title>
+<script src="_submit.js"></script>
+<h2>Backend Engineer</h2><div>Globex · Remote (India)</div><div id=errors></div>
+<form onsubmit="return fakeSubmit(this, 'Application submitted. Thank you for your interest in Globex.')">
+ <div class=application-question><div class=application-label>Resume/CV ✱</div><input type=file name=resume required aria-label="Resume/CV"></div>
+ <div class=application-question><label>Full name ✱<input name=name required></label></div>
+ <div class=application-question><label>Email ✱<input name=email type=email required></label></div>
+ <div class=application-question><label>Phone<input name=phone></label></div>
+ <div class=application-question><label>Current company<input name=org></label></div>
+ <div class=application-question><label>LinkedIn URL<input name="urls[LinkedIn]"></label></div>
+ <div class=application-question><label>GitHub URL<input name="urls[GitHub]"></label></div>
+ <div class=application-question><label>Portfolio URL<input name="urls[Portfolio]"></label></div>
+ <fieldset><legend>Are you willing to relocate to Pune? ✱</legend>
+  <label><input type=radio name=reloc value=yes required> Yes</label><label><input type=radio name=reloc value=no> No</label></fieldset>
+ <fieldset><legend>What is your notice period? ✱</legend>
+  <label><input type=radio name=np value=0 required> Immediate</label><label><input type=radio name=np value=15> 15 days</label>
+  <label><input type=radio name=np value=30> 30 days</label><label><input type=radio name=np value=60> 60 days</label></fieldset>
+ <div class=application-question><label>Additional information<textarea name=comments></textarea></label></div>
+ <div class=application-question><label><input type=checkbox name=consent required> I agree to the privacy policy and consent to data processing ✱</label></div>
+ <button type=submit>Submit application</button>
+</form>

@@ -22,6 +22,9 @@ This folder is **not a git repo** and has **no tests**. The live `state.db`, `.e
 | `src/engine/templates.py` | Email copy by tier (A top, B mid/enterprise, C AI); neutral examples, real copy comes from `private_profile.py` |
 | `src/engine/private_profile.py` | **Gitignored.** Real copy, signature, sender, resume filename, excluded companies, sheet ID |
 | `src/linkedin/linkedin_private.py` | **Gitignored.** LinkedIn notes/follow-ups, home city, Sheets ID |
+| `src/apply/` | **Apply agent** (Playwright): discover jobs on Greenhouse/Lever/Ashby, fill forms only from the fact bank, approval before submit. Design: `docs/apply-agent.md`; `apply.py trial` runs the local sample forms |
+| `config/facts.example.json` | Fact-bank shape with fictional data; the real one is `config/private/facts.json` (gitignored) |
+| `config/ats_boards.csv` | Which ATS + board token each company uses (`apply.py detect`; hand-editable) |
 | `config/companies.csv` | Target-company registry: tier, domains, MX provider, verifiable, daily/monthly caps, exclude |
 | `src/n8n/build_workflows.py` | **Generates** `src/n8n/workflows/*.json` |
 | `scripts/deploy.sh` | One-shot deploy from the Mac |
@@ -47,6 +50,7 @@ This folder is **not a git repo** and has **no tests**. The live `state.db`, `.e
 - Caps: 50 first touches/day, 25 follow-ups/day, per-company daily/monthly caps from the CSV, bounce breaker, the user's employer excluded (`EXCLUDED_COMPANIES` in `private_profile.py`), one follow-up per person ever, no send retries.
 - LinkedIn account safety: 15 invites/day, 90/rolling week, send hours 08–22. The Python script enforces these; the shell runner only sequences phases.
 - `deploy.sh` imports workflows **inactive** and never activates them; the user activates by hand in the n8n editor.
+- Apply agent: nothing is typed that `guard.py` cannot trace to the fact bank; submit needs an approval whose token is the plan hash; the agent never solves CAPTCHAs (it hands the filled form to the user) and never creates accounts or types passwords.
 
 ## Schedules (IST)
 

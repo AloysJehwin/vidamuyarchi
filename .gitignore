@@ -11,6 +11,7 @@ tools/
 *.xlsx
 *.csv
 !config/companies.csv
+!config/ats_boards.csv
 
 # Personal values: never commit (deploy.sh copies them to the Razer)
 src/engine/private_profile.py
@@ -19,3 +20,6 @@ src/linkedin/linkedin_private.py
 src/n8n/workflows/*.json
 .DS_Store
 .claude/
+# Apply agent: runtime data (db, screenshots, review packets) and its .env (IMAP app password)
+src/apply/data/
+src/apply/.env

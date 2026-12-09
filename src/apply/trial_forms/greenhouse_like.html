@@ -1,0 +1,30 @@
+<!doctype html><meta charset=utf-8><title>Software Engineer, Backend at Acme Cloud</title>
+<script src="_submit.js"></script>
+<h1>Software Engineer, Backend</h1><p>Acme Cloud · Bengaluru</p>
+<a class="btn" href="https://www.linkedin.com/oauth">Apply with LinkedIn</a>
+<div id=errors></div>
+<form id=application_form onsubmit="return fakeSubmit(this, 'Thank you for applying to Acme Cloud!')">
+ <div class=field><label for=first_name>First Name *</label><input id=first_name name=first_name required></div>
+ <div class=field><label for=last_name>Last Name *</label><input id=last_name name=last_name required></div>
+ <div class=field><label for=email>Email *</label><input id=email name=email type=email required></div>
+ <div class=field><label for=phone>Phone *</label><input id=phone name=phone type=tel required></div>
+ <div class=field><label for=resume>Resume/CV *</label><input id=resume name=resume type=file required></div>
+ <div class=field><label for=cover>Cover Letter</label><input id=cover name=cover type=file></div>
+ <div class=field><label for=q_li>LinkedIn Profile</label><input id=q_li name=q_li></div>
+ <div class=field><label for=q_web>Website</label><input id=q_web name=q_web></div>
+ <div class=field style="display:none"><label for=hp>Leave blank</label><input id=hp name=hp_website></div>
+ <div class=field><label for=q_auth>Are you legally authorized to work in India? *</label>
+  <select id=q_auth name=q_auth required><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+ <div class=field><label for=q_sp>Will you now or in the future require visa sponsorship? *</label>
+  <select id=q_sp name=q_sp required><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+ <div class=field><label for=q_src>How did you hear about this job?</label>
+  <select id=q_src name=q_src><option value="">Select...</option><option>LinkedIn</option><option>Company careers page</option><option>Referral</option><option>Other</option></select></div>
+ <div class=field><label for=q_py>How many years of experience do you have with Python? *</label>
+  <select id=q_py name=q_py required><option value="">Select...</option><option>Less than 1 year</option><option>1-2 years</option><option>3-5 years</option><option>5+ years</option></select></div>
+ <div class=field><label for=q_why>Why do you want to join Acme Cloud? *</label><textarea id=q_why name=q_why required></textarea></div>
+ <h3>Voluntary Self-Identification</h3>
+ <div class=field><label for=gender>Gender</label><select id=gender name=gender><option value="">Select...</option><option>Male</option><option>Female</option><option>Non-binary</option><option>Decline To Self Identify</option></select></div>
+ <div class=field><label for=vet>Veteran Status</label><select id=vet name=vet><option value="">Select...</option><option>I am a protected veteran</option><option>I am not a protected veteran</option><option>I don't wish to answer</option></select></div>
+ <div class=field><label for=dis>Disability Status</label><select id=dis name=dis><option value="">Select...</option><option>Yes, I have a disability</option><option>No, I do not have a disability</option><option>I do not want to answer</option></select></div>
+ <button type=submit>Submit Application</button>
+</form>

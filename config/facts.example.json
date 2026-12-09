@@ -1,0 +1,111 @@
+{
+  "_comment": "Fictional example. Copy to config/private/facts.json (gitignored) and replace with real facts. The agent never types anything that is not traceable to this file.",
+  "identity": {
+    "first_name": "Asha",
+    "last_name": "Rao",
+    "full_name": "Asha Rao",
+    "preferred_name": "Asha",
+    "pronouns": ""
+  },
+  "contact": {
+    "email": "asha.applies@example.com",
+    "phone": "+91 90000 00000",
+    "phone_country": "India",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "country": "India",
+    "postal_code": "560001",
+    "address": ""
+  },
+  "links": {
+    "linkedin": "https://www.linkedin.com/in/asha-rao-example",
+    "github": "https://github.com/asha-rao-example",
+    "portfolio": "https://asha-example.dev",
+    "twitter": ""
+  },
+  "resume_file": "config/private/resume.pdf",
+  "experience": [
+    {
+      "company": "Northwind Systems",
+      "title": "Software Engineer",
+      "start": "2023-07",
+      "end": "present",
+      "location": "Bengaluru, India",
+      "current": true,
+      "bullets": [
+        "Built a payments reconciliation service in Go that processes 2 million events a day",
+        "Moved batch jobs from cron to Kubernetes CronJobs, cutting failed runs by 40%",
+        "Owned the PostgreSQL schema migrations for the billing team"
+      ]
+    },
+    {
+      "company": "Contoso Labs",
+      "title": "Software Engineer Intern",
+      "start": "2022-12",
+      "end": "2023-06",
+      "location": "Bengaluru, India",
+      "current": false,
+      "bullets": [
+        "Wrote a Python CLI that generates API client stubs from OpenAPI specs"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "Example Institute of Technology",
+      "degree": "Bachelor of Engineering",
+      "field": "Computer Science",
+      "start": "2019-08",
+      "end": "2023-05",
+      "grade": "8.6/10"
+    }
+  ],
+  "projects": [
+    {
+      "name": "ledgerlite",
+      "url": "https://github.com/asha-rao-example/ledgerlite",
+      "summary": "A small double-entry ledger SaaS with Stripe billing, built and run end to end"
+    }
+  ],
+  "skills": {
+    "Go": 2,
+    "Python": 3,
+    "PostgreSQL": 2,
+    "Kubernetes": 1,
+    "Docker": 2,
+    "AWS": 1,
+    "TypeScript": 1
+  },
+  "years_experience": 2,
+  "answers": {
+    "work_authorization_india": "Yes",
+    "work_authorization_us": "No",
+    "sponsorship_required": "No",
+    "sponsorship_required_us": "Yes",
+    "notice_period": "30 days",
+    "notice_period_days": "30",
+    "current_ctc": "",
+    "expected_ctc": "",
+    "willing_to_relocate": "Yes",
+    "open_to_remote": "Yes",
+    "open_to_onsite": "Yes",
+    "how_heard": "Company careers page",
+    "previously_employed_here": "No",
+    "referred": "No",
+    "over_18": "Yes",
+    "background_check_consent": "Yes",
+    "start_date": "30 days after offer",
+    "highest_education": "Bachelor's Degree",
+    "gender": "Decline to self-identify",
+    "race": "Decline to self-identify",
+    "veteran": "I am not a protected veteran",
+    "disability": "I do not want to answer",
+    "hispanic_latino": "Decline to self-identify",
+    "privacy_consent": "Yes"
+  },
+  "essays": {
+    "why_company": "I'd like to work on {company}'s engineering problems. Day to day I build backend services in Go and Python, and I've run a small SaaS product end to end, so I care about systems that stay up and are simple to operate.",
+    "cover_letter": "Hi {company} team,\n\nI'm a software engineer working on backend services in Go and Python. I built a payments reconciliation service that processes 2 million events a day, and on the side I built and run ledgerlite, a small double-entry ledger SaaS.\n\nI'd love to be considered for this role. My resume is attached.\n\nAsha Rao"
+  },
+  "excluded_companies": ["northwind systems"]
+}

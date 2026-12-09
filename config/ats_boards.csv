@@ -1,0 +1,17 @@
+company_key,company,ats,token,jobs
+anthropic,Anthropic,greenhouse,anthropic,682
+cohere,Cohere,ashby,cohere,109
+confluent,Confluent,ashby,confluent,0
+databricks,Databricks,greenhouse,databricks,819
+datadog,Datadog,greenhouse,datadog,395
+freshworks,Freshworks,lever,freshworks,0
+langchain,LangChain,ashby,langchain,104
+linkedin,LinkedIn,lever,linkedin,23
+mongodb,MongoDB,greenhouse,mongodb,437
+openai,OpenAI,ashby,openai,882
+perplexity,Perplexity,ashby,perplexity,146
+scale-ai,Scale AI,greenhouse,scaleai,160
+snowflake,Snowflake,ashby,snowflake,417
+stripe,Stripe,greenhouse,stripe,736
+together-ai,Together AI,greenhouse,togetherai,84
+twilio,Twilio,greenhouse,twilio,101
