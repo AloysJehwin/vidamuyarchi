@@ -12,6 +12,7 @@ tools/
 *.csv
 !config/companies.csv
 !config/ats_boards.csv
+!config/careers_sites.csv
 
 # Personal values: never commit (deploy.sh copies them to the Razer)
 src/engine/private_profile.py

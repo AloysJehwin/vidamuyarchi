@@ -1,0 +1,19 @@
+company,url,hosts,notes
+Microsoft,https://jobs.careers.microsoft.com/global/en/search?q=software%20engineer&lc=India,microsoft.com;live.com;microsoftonline.com;eightfold.ai,Microsoft account (live.com) sign-up; human check likely
+Google,https://www.google.com/about/careers/applications/jobs/results/?q=software%20engineer&location=India,google.com,needs the Gmail's own Google sign-in: you sign in once in the agent's browser profile
+Amazon,https://www.amazon.jobs/en/search?base_query=software+development+engineer&loc_query=India,amazon.jobs;amazon.com,amazon.jobs candidate account
+NVIDIA,https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite?q=software%20engineer&locationHierarchy1=2fcb99c455831013ea52bbe88cf9be2c,nvidia.com,Workday
+Salesforce,https://careers.salesforce.com/en/jobs/?search=software+engineer&country=India,salesforce.com,Workday behind the careers site
+Adobe,https://careers.adobe.com/us/en/search-results?keywords=software%20engineer&location=India,adobe.com,Workday behind the careers site
+Intuit,https://jobs.intuit.com/search-jobs/software%20engineer/India,intuit.com,Workday behind the careers site
+Walmart,https://careers.walmart.com/results?q=software%20engineer&page=1&sort=rank&expand=department,walmart.com;walmart.wd5.myworkdayjobs.com,Walmart Global Tech India; Workday
+Mastercard,https://careers.mastercard.com/us/en/search-results?keywords=software%20engineer&location=India,mastercard.com,Workday behind the careers site
+Visa,https://www.visa.co.in/careers.html,visa.co.in;visa.com;smartrecruiters.com,SmartRecruiters
+Cisco,https://careers.cisco.com/global/en/search-results?keywords=software%20engineer&location=India,cisco.com,Workday behind the careers site
+Oracle,https://careers.oracle.com/jobs/#en/sites/jobsearch/requisitions?keyword=software%20engineer&location=India,oracle.com;oraclecloud.com,Oracle HCM; email code sign-in
+ServiceNow,https://careers.servicenow.com/jobs/?search=software+engineer&country=India,servicenow.com;smartrecruiters.com,SmartRecruiters behind the careers site
+Atlassian,https://www.atlassian.com/company/careers/all-jobs?search=software%20engineer&location=India,atlassian.com,
+Uber,https://www.uber.com/in/en/careers/list/?query=software%20engineer&location=IND-Karnataka-Bangalore,uber.com,
+Goldman Sachs,https://higher.gs.com/results?LOCATION=Bengaluru&search=software%20engineer,gs.com,candidate account
+PayPal,https://paypal.eightfold.ai/careers?query=software%20engineer&location=India,paypal.com,Eightfold
+Razorpay,https://razorpay.com/jobs/,razorpay.com,

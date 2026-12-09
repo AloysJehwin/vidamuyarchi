@@ -107,7 +107,7 @@ def cmd_run(args):
     app = state.application(conn, job_id=job["job_id"])
     if app and app["status"] in {"submitting", "submitted", "confirmed"}:
         return {"ok": False, "error": f"application is {app['status']}"}
-    return agent.Run(job, bank, conn, llm_mod.get(), mode="dry_run", headed=args.headed).go()
+    return agent.Run(job, bank, conn, llm_mod.get(), mode="dry_run", headed=args.headed, nav=llm_mod.get_nav()).go()
 
 
 def cmd_approve(args):
@@ -115,6 +115,9 @@ def cmd_approve(args):
     app = state.application(conn, app_id=args.app_id)
     if not app or app["status"] != "filled":
         return {"ok": False, "error": f"only filled applications can be approved (status {app and app['status']})"}
+    email = _bank(args).get("contact.email") or ""
+    if not email or email.endswith(("@example.com", "@example.org")):
+        return {"ok": False, "error": "contact.email in the fact bank is still a placeholder: add the agent's Gmail first"}
     token = agent.plan_hash(app["plan"])
     state.transition(conn, app["app_id"], "filled", "approved", approved_at=state.now(), approval_token=token)
     return {"ok": True, "app_id": app["app_id"], "approval_token": token}
@@ -128,7 +131,8 @@ def cmd_submit(args):
     if state.submitted_today(conn) >= config.DAILY_CAP:
         return {"ok": False, "error": f"daily cap {config.DAILY_CAP} reached"}
     job = _job_or_error(conn, app["job_id"])
-    return agent.Run(job, _bank(args), conn, llm_mod.get(), mode="submit", headed=args.headed).go()
+    return agent.Run(job, _bank(args), conn, llm_mod.get(), mode="submit", headed=args.headed,
+                     nav=llm_mod.get_nav()).go()
 
 
 def cmd_status(args):
@@ -139,6 +143,40 @@ def cmd_status(args):
     return {"ok": True, "applications": counts, "jobs": jobs, "open_questions": open_q,
             "submitted_24h": state.submitted_today(conn), "daily_cap": config.DAILY_CAP,
             "llm": config.LLM, "require_approval": config.REQUIRE_APPROVAL}
+
+
+def cmd_mailcheck(args):
+    """Log in to the agent's Gmail over IMAP and count recent mail; prints no mail content."""
+    import mailbox as mb
+    if not mb.configured():
+        return {"ok": False, "error": "APPLY_IMAP_USER / APPLY_IMAP_PASSWORD not set in src/apply/.env"}
+    msgs = mb.recent(since_days=7, limit=50)
+    return {"ok": True, "user": config.IMAP_USER, "messages_last_7_days": len(msgs)}
+
+
+def cmd_explore(args):
+    """Find relevant openings on a company's own careers site; with --run, dry-run the first one."""
+    import explore
+    conn = state.connect()
+    bank = _bank(args)
+    out = explore.explore(args.company, conn, bank, nav=llm_mod.get_nav(), headed=args.headed, url=args.url,
+                          limit=args.limit)
+    if args.run and out.get("jobs"):
+        job = state.get_job(conn, out["jobs"][0]["job_id"])
+        out["run"] = agent.Run(job, bank, conn, llm_mod.get(), mode="dry_run", headed=args.headed,
+                               nav=llm_mod.get_nav()).go()
+    return out
+
+
+def cmd_vault(args):
+    """Accounts the agent created. 'show' prints one password, for you to sign in yourself; the agent never runs it."""
+    import vault
+    if args.action == "list":
+        return {"ok": True, "sites": vault.sites()}
+    entry = vault.get(args.site or "")
+    if not entry:
+        return {"ok": False, "error": f"no account saved for {args.site}"}
+    return {"ok": True, "site": vault.site_key(args.site), "username": entry["username"], "password": entry["password"]}
 
 
 def cmd_trial(args):
@@ -160,6 +198,10 @@ def main():
     s = sub.add_parser("approve"); s.add_argument("app_id", type=int)
     s = sub.add_parser("submit"); s.add_argument("app_id", type=int); s.add_argument("--headed", action="store_true")
     sub.add_parser("status")
+    sub.add_parser("mailcheck")
+    s = sub.add_parser("explore"); s.add_argument("company"); s.add_argument("--url"); s.add_argument("--limit", type=int)
+    s.add_argument("--run", action="store_true"); s.add_argument("--headed", action="store_true")
+    s = sub.add_parser("vault"); s.add_argument("action", choices=["list", "show"]); s.add_argument("site", nargs="?")
     s = sub.add_parser("trial"); s.add_argument("--headed", action="store_true")
     args = ap.parse_args()
     try:

@@ -54,6 +54,9 @@ OBSERVE_JS = r"""
                : (el.getAttribute('role') === 'combobox') ? 'combobox' : (el.type || 'text').toLowerCase();
     if (['hidden', 'submit', 'button', 'reset', 'image'].includes(type)) continue;
     if (/^(g-recaptcha|h-captcha|cf-turnstile)/.test(el.name || el.id || '')) continue;
+    // Site chrome (locale switchers, search boxes, newsletter sign-ups) is not part of the application.
+    if (el.closest('header, footer, nav, [role=banner], [role=contentinfo], [role=navigation], [role=search]')) continue;
+    if (el.tagName === 'BUTTON') continue;
     if (type !== 'file' && type !== 'radio' && type !== 'checkbox') {
       const r = el.getBoundingClientRect();
       const st = getComputedStyle(el);
@@ -86,7 +89,10 @@ OBSERVE_JS = r"""
       continue;
     }
     const f = { id: tag(el), type, label: labelOf(el), required, hidden, disabled: el.disabled,
-                name: el.name || '', value: type === 'checkbox' ? (el.checked ? 'Yes' : 'No')
+                autocomplete: (el.getAttribute('autocomplete') || '').toLowerCase(),
+                maxlength: el.maxLength > 0 ? el.maxLength : null,
+                name: el.name || '', value: type === 'password' ? (el.value ? '\u2022' + el.value.length : '')
+                : type === 'checkbox' ? (el.checked ? 'Yes' : 'No')
                 : type === 'file' ? (el.files && el.files.length ? el.files[0].name : '') : (el.value || '') };
     if (type === 'select') f.options = [...el.options].map(o => ({ label: txt(o) || o.value, value: o.value,
                                         placeholder: !o.value || o.disabled }));
@@ -95,21 +101,37 @@ OBSERVE_JS = r"""
       f.options = lb ? [...lb.querySelectorAll('[role="option"]')].map(o => ({ label: txt(o), ref: tag(o) })) : []; }
     fields.push(f);
   }
+  const dialog = [...document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]')].find(vis) || null;
   const buttons = [];
   for (const el of document.querySelectorAll('button, input[type=submit], a[role=button], a.button, a[class*="btn"], a[href*="apply"]')) {
     if (!vis(el)) continue;
     buttons.push({ id: tag(el), text: (txt(el) || el.value || el.getAttribute('aria-label') || '').slice(0, 80),
                    submit: el.type === 'submit' || (el.tagName === 'INPUT' && el.type === 'submit'),
+                   option: !!el.closest('[role=listbox], [role=option], [role=menu], [role=menuitem], [role=tree], select, datalist'),
+                   in_dialog: !!(dialog && dialog.contains(el)),
                    href: el.tagName === 'A' ? el.href : '' , disabled: !!el.disabled });
+  }
+  // Links: job lists and navigation on careers sites. Each carries the text around it (title, location, team).
+  const links = [];
+  for (const el of document.querySelectorAll('a[href]')) {
+    if (links.length >= 200 || !vis(el)) continue;
+    const t = txt(el); if (!t || t.length > 160 || /^(#|javascript:|mailto:|tel:)/i.test(el.getAttribute('href') || '')) continue;
+    const box = el.closest('li, tr, article, [role=listitem], [class*="job"], [class*="card"], [class*="result"]')
+                || (el.parentElement && el.parentElement.parentElement);
+    links.push({ id: tag(el), text: t.slice(0, 120), href: el.href, context: box ? txt(box).slice(0, 240) : '',
+                 option: !!el.closest('[role=listbox], [role=option], [role=menu]'),
+                 in_dialog: !!(dialog && dialog.contains(el)) });
   }
   const errors = [...document.querySelectorAll('[role=alert], .error, .field-error, .error-message, [aria-invalid="true"]')]
     .filter(vis).map(e => txt(e) || (e.getAttribute('aria-label') || '')).filter(Boolean).slice(0, 20);
   const frames = [...document.querySelectorAll('iframe')].filter(vis).map(f => f.src || '');
-  const captcha = frames.some(s => /recaptcha\/api2\/bframe|hcaptcha.*challenge|challenges\.cloudflare/.test(s))
+  const captcha = frames.some(s => /recaptcha\/api2\/bframe|hcaptcha.*challenge|challenges\.cloudflare|arkoselabs|funcaptcha|hsprotect|geo\.captcha-delivery/.test(s))
+                  || /press and hold|prove you('| a)re (human|not a robot)|verify you are human|i'?m not a robot/i.test(document.body.innerText || '')
                   || !!document.querySelector('.g-recaptcha:not([data-size=invisible]) iframe, .h-captcha iframe, .cf-turnstile iframe');
   document.body.dataset.applySeq = seq;
   const ats_frames = frames.filter(s => /greenhouse\.io\/embed\/job_app|jobs\.lever\.co|jobs\.ashbyhq\.com/.test(s));
-  return { url: location.href, title: document.title, fields, buttons, errors, captcha, ats_frames,
+  return { url: location.href, title: document.title, fields, buttons, links, errors, captcha, ats_frames,
+           dialog: !!dialog,
            text: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 4000) };
 }
 """
@@ -124,6 +146,25 @@ def observe(page):
                       [b["text"] for b in obs["buttons"]], obs["errors"]], sort_keys=True)
     obs["fingerprint"] = hashlib.sha1(sig.encode()).hexdigest()[:16]
     return obs
+
+
+NOISE = re.compile(r"^\s*(learn more|help( and feedback)?|privacy.*|terms.*|cookies?.*|accessibility|legal.*|"
+                   r"support|faq.*|transparency.*|your privacy choices|skip to .*|contact us|sitemap)\s*$", re.I)
+
+
+def clickables(obs):
+    """Buttons and links the user could actually press toward the goal: while a dialog is open, only the dialog's
+    own; never help/privacy/terms links, which only open side pages."""
+    items = [b for b in obs["buttons"] + obs.get("links", []) if not NOISE.match(b.get("text") or "")]
+    if obs.get("dialog"):
+        inside = [b for b in items if b.get("in_dialog")]
+        return inside or items
+    return items
+
+
+def masked(secret):
+    """How observe() reports a filled password field: never the value, only its length."""
+    return "\u2022" + str(len(secret))
 
 
 def _loc(page, ref):

@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><title>Create account</title>
+<main><h1>Create your candidate account</h1><div id=errors></div>
+<form onsubmit="return go()">
+<label for=e>Email</label><input id=e name=email type=email required>
+<label for=fn>First name</label><input id=fn name=first required>
+<label for=ln>Last name</label><input id=ln name=last required>
+<label for=p1>Password</label><input id=p1 type=password autocomplete="new-password" required>
+<label for=p2>Confirm password</label><input id=p2 type=password autocomplete="new-password" required>
+<label><input id=tos type=checkbox required> I agree to the Terms of Use</label>
+<button type=submit>Create account</button></form></main>
+<script>
+function go() {
+  if (p1.value !== p2.value || p1.value.length < 12 || !tos.checked) { errors.innerHTML = '<div role=alert class=error>Check password and terms</div>'; return false; }
+  sessionStorage.setItem('pending', JSON.stringify({email: e.value, pw: p1.value}));
+  location.href = 'portal_code.html'; return false; }
+</script>

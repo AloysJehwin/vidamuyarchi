@@ -22,7 +22,8 @@ This folder is **not a git repo** and has **no tests**. The live `state.db`, `.e
 | `src/engine/templates.py` | Email copy by tier (A top, B mid/enterprise, C AI); neutral examples, real copy comes from `private_profile.py` |
 | `src/engine/private_profile.py` | **Gitignored.** Real copy, signature, sender, resume filename, excluded companies, sheet ID |
 | `src/linkedin/linkedin_private.py` | **Gitignored.** LinkedIn notes/follow-ups, home city, Sheets ID |
-| `src/apply/` | **Apply agent** (Playwright): discover jobs on Greenhouse/Lever/Ashby, fill forms only from the fact bank, approval before submit. Design: `docs/apply-agent.md`; `apply.py trial` runs the local sample forms |
+| `src/apply/` | **Apply agent** (Playwright): discover jobs on Greenhouse/Lever/Ashby or explore a company's own careers site (`apply.py explore <company>`), sign up/in with the agent's Gmail, fill forms only from the fact bank, approval before submit. Design: `docs/apply-agent.md`; `apply.py trial` runs the local sample sites |
+| `config/careers_sites.csv` | Start URL + allowed domains per company for `explore` (hand-editable) |
 | `config/facts.example.json` | Fact-bank shape with fictional data; the real one is `config/private/facts.json` (gitignored) |
 | `config/ats_boards.csv` | Which ATS + board token each company uses (`apply.py detect`; hand-editable) |
 | `config/companies.csv` | Target-company registry: tier, domains, MX provider, verifiable, daily/monthly caps, exclude |
@@ -50,7 +51,7 @@ This folder is **not a git repo** and has **no tests**. The live `state.db`, `.e
 - Caps: 50 first touches/day, 25 follow-ups/day, per-company daily/monthly caps from the CSV, bounce breaker, the user's employer excluded (`EXCLUDED_COMPANIES` in `private_profile.py`), one follow-up per person ever, no send retries.
 - LinkedIn account safety: 15 invites/day, 90/rolling week, send hours 08–22. The Python script enforces these; the shell runner only sequences phases.
 - `deploy.sh` imports workflows **inactive** and never activates them; the user activates by hand in the n8n editor.
-- Apply agent: nothing is typed that `guard.py` cannot trace to the fact bank; submit needs an approval whose token is the plan hash; the agent never solves CAPTCHAs (it hands the filled form to the user) and never creates accounts or types passwords.
+- Apply agent: nothing is typed that `guard.py` cannot trace to the fact bank; submit needs an approval whose token is the plan hash; the agent never solves CAPTCHAs or phone/SMS checks (it hands them to the user). With `APPLY_ALLOW_SIGNUP` (on at the user's request, 2026-12-09) it may create accounts with the agent's Gmail: passwords come only from `vault.py` (per site, encrypted, key on the Razer), are typed only on that site, and never reach plans, logs, packets or an LLM; emailed codes/links must arrive after the agent asked. No "Sign in with Google/LinkedIn".
 
 ## Schedules (IST)
 

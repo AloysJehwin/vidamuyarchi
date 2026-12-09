@@ -22,8 +22,10 @@ RULES = [
     (r"\bportfolio\b|\bpersonal (web)?site\b|\bwebsite\b|\bother url\b", "links.portfolio"),
     (r"\btwitter\b|\bx\.com\b", "links.twitter"),
     (r"\bcurrent (company|employer|organi[sz]ation)\b|^company$|\bmost recent (company|employer)\b|"
-     r"\b(company|organi[sz]ation|employer) you (currently )?work (for|at)\b", "current.company"),
-    (r"\bcurrent (job )?title\b|\bcurrent (role|position|designation)\b|\bmost recent title\b", "current.title"),
+     r"\b(company|organi[sz]ation|employer) you (currently )?work (for|at)\b|"
+     r"\bcurrent or (previous|most recent) (company|employer)\b|\bwhere have you most recently worked\b", "current.company"),
+    (r"\bcurrent (job )?title\b|\bcurrent (role|position|designation)\b|\bmost recent title\b|"
+     r"\bcurrent or (previous|most recent) (job )?title\b", "current.title"),
     (r"\b(school|university|college|institution)\b", "latest_education.school"),
     (r"\bdegree\b(?!.*\bfield\b)", "latest_education.degree"),
     (r"\bfield of study\b|\bdiscipline\b|\bmajor\b|\bspeciali[sz]ation\b", "latest_education.field"),

@@ -7,7 +7,8 @@ from urllib.parse import urlparse
 class Adapter:
     name = "generic"
     hosts = ()
-    submit = re.compile(r"^\s*(submit( application)?|send application|apply( now)?|finish|complete)\s*$", re.I)
+    # "Apply"/"Apply now" opens a form; it is never treated as the final submit.
+    submit = re.compile(r"^\s*(submit( (my |your )?application)?|send application|finish|complete( application)?)\s*$", re.I)
     next = re.compile(r"^\s*(next|continue|save (and|&) continue|proceed)\s*$", re.I)
     open_form = re.compile(r"^\s*(apply( for this job| now| to this job)?|i'?m interested)\s*$", re.I)
     success = re.compile(r"thank you for (applying|your application|your interest)|application (has been )?"
@@ -19,7 +20,8 @@ class Adapter:
 
     def allowed_hosts(self, job):
         url_hosts = {urlparse(u).hostname for u in (job.get("apply_url"), job.get("url")) if u}
-        return {h for h in url_hosts if h} | set(self.hosts)
+        extra = set((job.get("raw") or {}).get("hosts") or [])   # a portal's own domains, sign-in hosts
+        return {h for h in url_hosts if h} | set(self.hosts) | extra
 
     def is_success(self, obs):
         return bool(self.success.search(obs.get("text", "")))

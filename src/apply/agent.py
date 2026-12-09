@@ -8,16 +8,21 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from urllib.parse import urlparse
+
 import adapters
+import auth
 import config
 import guard
 import page as pg
 import planner
 import state
+import vault
 
 
 def plan_hash(plan):
-    core = {k: [v.get("source"), v.get("key"), v.get("value")] for k, v in sorted(plan.items())}
+    # Sign-in / sign-up pages are not part of the application you approve: they differ between runs.
+    core = {k: [v.get("source"), v.get("key"), v.get("value")] for k, v in sorted(plan.items()) if not v.get("auth")}
     return hashlib.sha256(json.dumps(core, sort_keys=True).encode()).hexdigest()[:24]
 
 
@@ -41,8 +46,10 @@ def _action_for(field, entry):
 
 
 class Run:
-    def __init__(self, job, bank, conn, llm=None, mode="dry_run", browser=None, headed=None):
+    def __init__(self, job, bank, conn, llm=None, mode="dry_run", browser=None, headed=None, nav=None):
         self.job, self.bank, self.conn, self.llm, self.mode = job, bank, conn, llm, mode
+        self.nav = nav            # navigator for unknown sites (llm.Escalating); falls back to llm
+        self.auth = auth.Auth(self)
         self.adapter = adapters.for_job(job)
         self.browser = browser
         self.headed = config.HEADED if headed is None else headed
@@ -110,10 +117,18 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
     def go(self):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
-            browser = self.browser or p.chromium.launch(headless=not self.headed,
-                                                          channel=config.BROWSER_CHANNEL or None)
-            ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-IN")
-            page = ctx.new_page()
+            browser = None
+            if self.job.get("ats") == "portal" and self.browser is None:
+                # Career portals with accounts: a persistent profile keeps the agent signed in between runs.
+                ctx = p.chromium.launch_persistent_context(
+                    str(config.CHROME_PROFILE), headless=not self.headed, channel=config.BROWSER_CHANNEL or None,
+                    viewport={"width": 1280, "height": 900}, locale="en-IN")
+                page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            else:
+                browser = self.browser or p.chromium.launch(headless=not self.headed,
+                                                              channel=config.BROWSER_CHANNEL or None)
+                ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-IN")
+                page = ctx.new_page()
             try:
                 return self._loop(page)
             except Exception as e:  # noqa: BLE001 — a crash pauses the application, it never retries a submit
@@ -121,13 +136,13 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
                 return self._finish("paused", None, f"crash: {type(e).__name__}: {e}")
             finally:
                 ctx.close()
-                if self.browser is None:
+                if browser is not None and self.browser is None:
                     browser.close()
 
     def _loop(self, page):
         url = self.adapter.form_url(self.job)
         page.goto(url, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_timeout(800)
+        self._settle(page)
         hosts = self.adapter.allowed_hosts(self.job)
         approved = self.mode == "submit"
         if approved:
@@ -135,9 +150,16 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
             if app["status"] != "approved" or not app["approval_token"]:
                 return self._finish(app["status"], page, "submit needs an approved application")
         started, last_fp, same_fp, submitted_click, captcha_seen = time.time(), None, 0, False, False
+        last_progress = time.time()
 
         while self.n < config.MAX_STEPS:
             self.n += 1
+            # Sign-in and sign-up often open in a new window: always work in the newest one still open.
+            open_pages = [x for x in page.context.pages if not x.is_closed()]
+            if open_pages and open_pages[-1] is not page:
+                page = open_pages[-1]
+                self._log({"url": page.url}, {"kind": "window"}, "ok", "switched to the newest window")
+                self._settle(page, 8000)
             if time.time() - started > config.MAX_SECONDS:
                 return self._finish("paused", page, "time budget used up")
             obs = pg.observe(page)
@@ -149,17 +171,37 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
                     return self._finish("submitted", page, "", submitted_at=state.now())
                 return self._finish("paused", page, "page already shows a success message before submit")
             captcha_seen = captcha_seen or obs["captcha"]
-            if obs["password"] or obs["login_wall"]:
-                return self._finish("paused", page, "login or account creation required: needs the user")
+            host = urlparse(obs["url"]).hostname or ""
+            if urlparse(obs["url"]).scheme in {"http", "https"} and not guard.host_allowed(host, hosts):
+                return self._finish("paused", page, f"the page left the company's sites ({host})")
+
+            # accounts: sign in / sign up / emailed code, only when allowed
+            auth.mark_fields(obs)
+            auth_kind = auth.detect(obs)
+            if auth_kind and not config.ALLOW_SIGNUP:
+                return self._finish("paused", page, "login or account creation required (APPLY_ALLOW_SIGNUP is off)")
+            if auth_kind:
+                if obs["captcha"]:
+                    return self._finish("handoff", page, f"{auth_kind} page has a CAPTCHA/human check: please finish "
+                                        "it yourself, then run again")
+                r = self.auth.handle(page, obs, auth_kind, hosts)
+                if r == "acted":
+                    page.wait_for_timeout(config.ACTION_DELAY_MS)
+                    continue
+                if isinstance(r, tuple):
+                    return self._finish(r[0], page, r[1])
 
             # stuck detection
+            if obs["fingerprint"] != last_fp:
+                last_progress = time.time()
             same_fp = same_fp + 1 if obs["fingerprint"] == last_fp else 0
             last_fp = obs["fingerprint"]
-            if same_fp >= config.STUCK_STEPS:
+            if same_fp >= config.STUCK_STEPS and time.time() - last_progress >= config.STUCK_SECONDS:
                 return self._finish("paused", page, f"no progress for {same_fp} steps" +
                                     (f"; page errors: {obs['errors'][:3]}" if obs["errors"] else ""))
 
-            visible = [f for f in obs["fields"] if not f.get("hidden") and not f.get("disabled")]
+            visible = [f for f in obs["fields"] if not f.get("hidden") and not f.get("disabled")
+                       and f["type"] != "password" and not f.get("auth_code")]
             if not any(f["type"] == "file" for f in visible) and obs.get("ats_frames") and not getattr(self, "_framed", False):
                 # The company's careers page embeds the ATS form in an iframe: open the form itself.
                 self._framed = True
@@ -168,10 +210,23 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
                 page.wait_for_timeout(1500)
                 continue
             new_plan, pending = planner.plan_fields(visible, self.bank, self.job, self.conn, self.llm, self.plan)
+            if auth_kind:
+                for f in visible:
+                    if f["plan_key"] in new_plan:
+                        new_plan[f["plan_key"]] = {**new_plan[f["plan_key"]], "auth": True}
             self.plan = new_plan
             if pending:
                 self.pending = pending
                 return self._finish("needs_answers", page, f"{len(pending)} question(s) need your answer")
+
+            # a job page with an "Apply" button and no resume upload yet: open the form before touching anything
+            opener = self.adapter.open_button(obs)
+            form_like = sum(f["type"] not in {"file", "checkbox"} for f in visible) >= 3
+            if opener and not form_like and not getattr(self, "_opened", False):
+                self._opened = True
+                self._click(page, obs, opener, approved, hosts, opening=True)
+                self._settle(page)
+                continue
 
             # fill the first field that does not hold its planned value yet
             todo = None
@@ -201,11 +256,43 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
                 continue
 
             # all visible fields hold their planned values: move on
+            if auth_kind:
+                btn = auth.auth_button(obs)
+                tries_key = f"auth:{auth_kind}:{obs['url'].split('?')[0]}"
+                if btn and self.attempts[tries_key] >= 2:
+                    return self._finish("paused", page, f"{auth_kind} did not go through after 2 tries"
+                                        + (f": {obs['errors'][:2]}" if obs["errors"] else ""))
+                if btn:
+                    self.attempts[tries_key] += 1
+                    self._click(page, obs, btn, approved, hosts, auth_click=True)
+                    self._settle(page, 8000)
+                    if auth_kind == "signup" and not auth.detect(pg.observe(page)) == "signup":
+                        vault.mark(auth.host_of(obs), complete=True)   # the site took the new account
+                    continue
             nxt = self.adapter.next_button(obs)
             if nxt:
                 self._click(page, obs, nxt, approved, hosts)
                 continue
             sub = self.adapter.submit_button(obs)
+            onboarding = (sub and self.job.get("ats") == "portal" and config.ALLOW_SIGNUP
+                          and not any(e.get("source") == "file" for e in self.plan.values())
+                          and any(f["plan_key"] in self.plan for f in visible))
+            if sub and not onboarding and not [e for e in self.plan.values()
+                                               if not e.get("auth") and e.get("source") != "skip"]:
+                sub = None        # nothing of the application is filled: not the application's submit button
+            if onboarding:
+                # Career portals put account set-up (country, consents) before the application; the application is
+                # the part with the resume. Until the resume is in the plan, this button continues the set-up.
+                for f in visible:
+                    if f["plan_key"] in self.plan:
+                        self.plan[f["plan_key"]] = {**self.plan[f["plan_key"]], "auth": True}
+                if self.attempts[f"onboard:{obs['fingerprint']}"] < 1:
+                    self.attempts[f"onboard:{obs['fingerprint']}"] += 1
+                    self._click(page, obs, sub, approved, hosts, onboarding=True)
+                    self._settle(page, 8000)
+                    continue
+                return self._finish("paused", page, "account set-up page did not move on" +
+                                    (f": {obs['errors'][:2]}" if obs["errors"] else ""))
             if sub:
                 self._shot(page, "filled")
                 if self.mode != "submit":
@@ -232,16 +319,40 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
                 self._click(page, obs, opener, approved, hosts, opening=True)
                 page.wait_for_timeout(1500)
                 continue
-            choice = self._llm_navigate(obs, page)
+            pick = auth.chooser_pick(obs, hosts) if config.ALLOW_SIGNUP else None
+            if pick and self.attempts[f"chooser:{pick['text']}"] < 2:
+                self.attempts[f"chooser:{pick['text']}"] += 1
+                self._click(page, obs, pick, approved, hosts, chooser=True)
+                self._settle(page, 8000)
+                continue
+            choice = self._llm_navigate(obs, page, hard=same_fp >= config.NAV_ESCALATE_AFTER)
             if choice:
                 self._click(page, obs, choice, approved, hosts)
                 continue
             page.mouse.wheel(0, 800)
+            page.wait_for_timeout(1500)
             self._log(obs, {"kind": "scroll"}, "ok")
         return self._finish("paused", page, "step budget used up")
 
-    def _click(self, page, obs, btn, approved, hosts, opening=False):
-        action = {"kind": "click", "button": btn["id"], **({"opening": True} if opening else {})}
+    @staticmethod
+    def _settle(page, field_wait_ms=15000):
+        """Single-page forms render after load ("Fetching application form…"): wait for the network to go quiet
+        and for a form control to exist before judging the page."""
+        try:
+            page.wait_for_load_state("networkidle", timeout=8000)
+        except Exception:  # noqa: BLE001 — some pages never go idle (analytics); that is fine
+            pass
+        try:
+            page.wait_for_selector("input:not([type=hidden]), textarea, select", timeout=field_wait_ms)
+        except Exception:  # noqa: BLE001 — a job description page has no form until "Apply" is clicked
+            pass
+        page.wait_for_timeout(500)
+
+    def _click(self, page, obs, btn, approved, hosts, opening=False, auth_click=False, chooser=False,
+               onboarding=False):
+        action = {"kind": "click", "button": btn["id"], **({"opening": True} if opening else {}),
+                  **({"auth": True} if auth_click else {}), **({"chooser": True} if chooser else {}),
+                  **({"onboarding": True} if onboarding else {})}
         guard.check_action(action, obs, self.plan, self.job, approved, hosts)
         self._log(obs, {**action, "text": btn["text"]}, "ok", shot=self._shot(page, "click"))
         pg.act(page, action, obs)
@@ -251,20 +362,46 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
             pass
         page.wait_for_timeout(config.ACTION_DELAY_MS)
 
-    def _llm_navigate(self, obs, page):
-        if not self.llm or self.llm.name == "none":
+    def goal(self):
+        has_account = bool(vault.get(urlparse(self.adapter.form_url(self.job) or "").hostname or ""))
+        return (f"Apply to the job '{self.job.get('title')}' at {self.job.get('company')}. Reach the application "
+                "form: open this job's page, press its Apply button, "
+                + ("sign in (an account exists) " if has_account else
+                   "sign in or create an account if the site asks (no account exists yet; prefer 'Create account') ")
+                + "and move through the form's pages. Never press the final submit, never sign in with Google/"
+                "LinkedIn/Facebook, never use an employee/internal sign-in, never leave the company's sites, never open a "
+                "different job.")
+
+    def _llm_navigate(self, obs, page, hard=False):
+        nav = self.nav or self.llm
+        if not nav or nav.name == "none":
             return None
-        allowed = [b for b in obs["buttons"] if not guard.BUTTON_DENY.search(b["text"] or "")
-                   and not guard.SUBMIT_RE.match(b["text"] or "") and not b.get("submit")]
+        allowed = [b for b in pg.clickables(obs)
+                   if not guard.off_limits(b) and not guard.SUBMIT_RE.match(b["text"] or "")
+                   and not b.get("submit")][:120]
         if not allowed:
             return None
-        prompt = ("You are on a job application page. All visible fields are filled. Which ONE button moves the "
-                  "application forward (never submit, never leave the site)? Reply {\"button\": \"<id>\"} or "
-                  "{\"none\": true}.\nButtons: " + json.dumps([{"id": b["id"], "text": b["text"]} for b in allowed])
+        ids = {b["id"] for b in allowed}
+        prompt = (self.goal() + "\nAll fields the agent can fill on this page are filled. Which ONE button or link "
+                  "moves toward that goal? Reply {\"id\": \"<id>\", \"why\": \"<few words>\"} or {\"none\": true}."
+                  "\nPage: " + obs.get("title", "") + " " + obs["url"][:150]
+                  + "\nChoices: " + json.dumps([{"id": b["id"], "text": b["text"],
+                                                   **({"near": b["context"][:80]} if b.get("context") else {})}
+                                                  for b in allowed], ensure_ascii=False)
                   + "\nPage text: " + obs["text"][:1500])
         try:
             png = page.screenshot()
         except Exception:  # noqa: BLE001
             png = None
-        reply = self.llm.ask_json("Reply with JSON only.", prompt, png) or {}
-        return next((b for b in allowed if b["id"] == reply.get("button")), None)
+        system = "You steer a browser for a job applicant. Reply with one JSON object only."
+        valid = lambda r: r.get("id") in ids  # noqa: E731
+        if hasattr(nav, "local"):
+            reply = nav.ask_json(system, prompt, png, hard=hard, valid=valid) or {}
+        else:
+            reply = nav.ask_json(system, prompt, png) or {}
+        pick = reply.get("id") or reply.get("button")
+        choice = next((b for b in allowed if b["id"] == pick), None)
+        if choice:
+            config.log(f"[{self.job['job_id']}] navigator: {choice['text']!r} ({reply.get('why', '')})"
+                       + (" [escalated]" if hard else ""))
+        return choice

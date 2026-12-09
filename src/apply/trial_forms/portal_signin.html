@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>Sign in</title>
+<main><h1>Sign in to apply</h1><div id=errors></div>
+<form onsubmit="return go()"><label for=e>Email address</label><input id=e name=email type=email required>
+<label for=p>Password</label><input id=p name=password type=password autocomplete="current-password" required>
+<button type=submit>Sign in</button></form>
+<p>New here? <a href="portal_signup.html">Create account</a></p></main>
+<script>
+function go() { const a = JSON.parse(localStorage.getItem('acct') || 'null');
+  if (a && a.email === e.value && a.pw === p.value) { location.href = 'portal_apply.html'; }
+  else { errors.innerHTML = '<div role=alert class=error>Wrong email or password</div>'; }
+  return false; }
+</script>

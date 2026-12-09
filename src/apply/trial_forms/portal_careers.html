@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>Umbrella Systems Careers</title>
+<header><nav><a href="#">Home</a> <a href="#">About</a> <input placeholder="Search site" name="sitesearch"></nav></header>
+<main><h1>Careers at Umbrella Systems</h1>
+<label for=q>Search jobs</label> <input id=q name=q type=search placeholder="Job title or keyword">
+<ul id=results></ul></main>
+<script>
+const JOBS = [["Software Engineer, Backend", "Bengaluru, India"], ["Senior Staff Engineer, Platform", "Bengaluru, India"],
+              ["Software Engineer, Payments", "Seattle, WA"], ["Office Manager", "Pune, India"]];
+document.getElementById('q').addEventListener('keydown', e => { if (e.key !== 'Enter') return;
+  document.getElementById('results').innerHTML = JOBS.map(([t, l], i) =>
+    `<li class="job-card"><a href="portal_job.html?id=${i}&t=${encodeURIComponent(t)}&l=${encodeURIComponent(l)}">${t}</a> · <span>${l}</span></li>`).join(''); });
+</script>

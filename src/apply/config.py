@@ -48,11 +48,15 @@ LOG_FILE = DATA_DIR / "apply.log"
 
 # Discovery / triage
 TITLE_INCLUDE = env("APPLY_TITLE_INCLUDE", ["software engineer", "backend", "sde", "developer", "platform engineer",
-                                            "full stack", "fullstack", "member of technical staff", "ml engineer"])
-TITLE_EXCLUDE = env("APPLY_TITLE_EXCLUDE", ["senior staff", "principal", "director", "manager", "head of", "intern",
-                                            "vp", "lead", "architect", "sales", "recruit", "android", "ios"])
+                                            "full stack", "fullstack", "member of technical staff", "ml engineer",
+                                            "forward deployed engineer", "devops engineer", "cloud engineer",
+                                            "data engineer", "machine learning engineer", "ai engineer",
+                                            "software development engineer", "new grad", "graduate engineer"])
+TITLE_EXCLUDE = env("APPLY_TITLE_EXCLUDE", ["senior", "sr", "staff", "principal", "director", "manager", "head of",
+                                            "intern", "vp", "lead", "architect", "sales", "recruit", "android", "ios",
+                                            "advocate", "ii[i]+", "iv", "l[4-9]", "(?:engineer|sde|developer) ?[3-9]"])
 LOCATIONS = env("APPLY_LOCATIONS", ["india", "bengaluru", "bangalore", "remote", "hyderabad", "pune", "chennai"])
-MAX_POSTING_AGE_DAYS = env("APPLY_MAX_POSTING_AGE_DAYS", 30)
+MAX_POSTING_AGE_DAYS = env("APPLY_MAX_POSTING_AGE_DAYS", 120)   # boards keep postings open for months
 HTTP_TIMEOUT = env("APPLY_HTTP_TIMEOUT", 20)
 
 # Caps
@@ -65,6 +69,7 @@ AUTO_SUBMIT_ATS = env("APPLY_AUTO_SUBMIT_ATS", [])   # e.g. greenhouse,lever onc
 MAX_STEPS = env("APPLY_MAX_STEPS", 80)
 MAX_SECONDS = env("APPLY_MAX_SECONDS", 600)
 STUCK_STEPS = env("APPLY_STUCK_STEPS", 3)
+STUCK_SECONDS = env("APPLY_STUCK_SECONDS", 15)
 FIELD_ATTEMPTS = env("APPLY_FIELD_ATTEMPTS", 2)
 COMPOSE_MAX_CHARS = env("APPLY_COMPOSE_MAX_CHARS", 1200)
 
@@ -80,10 +85,28 @@ OLLAMA_URL = env("APPLY_OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = env("APPLY_OLLAMA_MODEL", "qwen2.5:7b")
 OLLAMA_VISION = env("APPLY_OLLAMA_VISION", False)   # send screenshots only to a model that reads images
 ANTHROPIC_MODEL = env("APPLY_ANTHROPIC_MODEL", "claude-sonnet-5-5")
+# Exploring unknown career sites: a local vision model picks clicks from screenshots; Claude takes over when the
+# local model has no answer or the page stops changing (needs ANTHROPIC_API_KEY; without it, the user is asked).
+NAV_MODEL = env("APPLY_NAV_MODEL", "qwen2.5vl:7b")
+OLLAMA_NUM_CTX = env("APPLY_OLLAMA_NUM_CTX", 16384)       # Ollama's default 4096 is too small for a screenshot + page
+NAV_ESCALATE = env("APPLY_NAV_ESCALATE", True)
+NAV_ESCALATE_AFTER = env("APPLY_NAV_ESCALATE_AFTER", 2)     # no-progress steps before Claude is asked
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 LLM_TIMEOUT = env("APPLY_LLM_TIMEOUT", 60)
 
 # Mailbox (the agent's dedicated Gmail; app password lives in .env only)
+# Accounts on career sites. Off by default: when on, the agent may create an account with the agent's Gmail and a
+# password from the vault, and sign in with it. CAPTCHAs and phone/SMS checks always go to the user.
+ALLOW_SIGNUP = env("APPLY_ALLOW_SIGNUP", False)
+VAULT_FILE = DATA_DIR / "vault.bin"
+VAULT_KEY_FILE = Path(env("APPLY_VAULT_KEY", str(DATA_DIR / "vault.key")))
+CODE_WAIT_SECONDS = env("APPLY_CODE_WAIT_SECONDS", 180)   # how long to wait for an emailed code or link
+CAREERS_CSV = ROOT / "config" / "careers_sites.csv"
+SEARCH_TERMS = env("APPLY_SEARCH_TERMS", ["Software Engineer", "Backend Engineer", "Software Development Engineer",
+                                          "Full Stack Engineer", "Java Developer"])
+BRAVE_API_KEY = env("APPLY_BRAVE_API_KEY", "")            # optional: find careers sites not in careers_sites.csv
+EXPLORE_MAX_JOBS = env("APPLY_EXPLORE_MAX_JOBS", 3)        # relevant openings to queue per company per run
+
 IMAP_HOST = env("APPLY_IMAP_HOST", "imap.gmail.com")
 IMAP_USER = env("APPLY_IMAP_USER", "")
 IMAP_PASSWORD = os.environ.get("APPLY_IMAP_PASSWORD", "")

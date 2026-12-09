@@ -21,6 +21,7 @@ SCRIPT = {
 
 USER_ANSWERS = {  # what the user would type for the queued questions
     "security clearance": "No",
+    "agree to the terms": "Yes",
     "expected ctc": "18",
 }
 
@@ -67,7 +68,24 @@ def unit_checks(bank):
         _check("rule: 'Have you previously worked for Acme?' is", questions.match("Have you previously worked for Acme?") == ("fact", "answers.previously_employed_here")),
         _check("rule: authorised-to-work beats country", questions.match("Are you legally authorised to work full-time in the country this job is in?") == ("fact", "answers.work_authorization_india")),
         _check("rule: skill years", questions.match("How many years of experience do you have with Go?") == ("skill", "Go")),
+        _check("hosts: own Workday tenant allowed, another company's refused",
+               guard.host_allowed("nvidia.wd5.myworkdayjobs.com", ["tenant:nvidia"])
+               and not guard.host_allowed("adobe.wd5.myworkdayjobs.com", ["tenant:nvidia"])),
+        _check("hosts: look-alike domain refused", not guard.host_allowed("microsoft.com.evil.io", ["microsoft.com"])),
+        _check("secret: password refused in a text field", _secret_refused(guard, "text", "https://login.live.com/")),
+        _check("secret: password refused on another site", _secret_refused(guard, "password", "https://evil.io/login")),
+        _check("secret: password allowed on its own site", not _secret_refused(guard, "password", "https://login.live.com/")),
     ]
+
+
+def _secret_refused(guard, ftype, url):
+    obs = {"url": url, "fields": [{"id": "f1", "type": ftype, "label": "Password"}]}
+    try:
+        guard.check_secret({"kind": "password", "field": "f1", "value": "Pw-123456789abc"}, obs, ["live.com"],
+                           "Pw-123456789abc")
+        return False
+    except guard.Refused:
+        return True
 
 
 def run_all(headed=False):
@@ -136,10 +154,63 @@ def run_all(headed=False):
         results["ok"] &= ok
         results["forms"].append({"form": fname, "final_status": app["status"], "ok": ok, "story": story,
                                  "fields": fields, "packet": r["packet"]})
+    results["portal"] = run_portal(conn, facts_path, llm, headed, tmp)
+    results["ok"] &= results["portal"]["ok"]
     results["ok"] &= all(c["ok"] for c in results["unit"])
     results["llm_calls"] = len(llm.calls)
     (tmp / "trial_report.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     return results
+
+
+def run_portal(conn, facts_path, llm, headed, tmp):
+    """A company careers site with search, sign-in, sign-up (password + terms), an emailed code and the form."""
+    import agent
+    import apply as cli
+    import explore
+    import mailbox
+    import state
+    import vault
+    from factbank import FactBank
+    config.ALLOW_SIGNUP = True
+    config.VAULT_FILE, config.VAULT_KEY_FILE, config.CHROME_PROFILE = tmp / "vault.bin", tmp / "vault.key", tmp / "profile"
+    config.CODE_WAIT_SECONDS = 5
+    mailbox.find_code = lambda hint, since=None, since_days=1: "482913" if hint == "umbrella" else None
+    story = []
+    start = (FORMS / "portal_careers.html").as_uri()
+    found = explore.explore("Umbrella Systems", conn, FactBank.load(facts_path), nav=llm, headed=headed, url=start, limit=1)
+    story.append({"step": "explore", "status": found["status"], "jobs": [j["title"] for j in found.get("jobs", [])],
+                  "log": found.get("steps")})
+    if not found.get("jobs"):
+        return {"ok": False, "story": story}
+    job = state.get_job(conn, found["jobs"][0]["job_id"])
+    r = None
+    for attempt in range(3):
+        r = agent.Run(job, FactBank.load(facts_path), conn, llm, mode="dry_run", headed=headed).go()
+        story.append({"step": f"dry run {attempt + 1}", "status": r["status"], "reason": r["reason"],
+                      "pending": [p["label"] for p in r["pending"]]})
+        if r["status"] != "needs_answers":
+            break
+        for q in conn.execute("SELECT qid, label FROM questions WHERE answer IS NULL").fetchall():
+            ans = next((v for k, v in USER_ANSWERS.items() if k in q["label"].lower()), None)
+            if ans is not None:
+                cli.save_answer(facts_path, conn, q["qid"], ans)
+                story.append({"step": "user answers", "question": q["label"], "answer": ans})
+    if r["status"] == "filled":
+        app = state.application(conn, job_id=job["job_id"])
+        token = agent.plan_hash(app["plan"])
+        state.transition(conn, app["app_id"], "filled", "approved", approved_at=state.now(), approval_token=token)
+        r = agent.Run(job, FactBank.load(facts_path), conn, llm, mode="submit", headed=headed).go()
+        story.append({"step": "submit (signs in with the saved account)", "status": r["status"], "reason": r["reason"]})
+    accounts = vault.sites()
+    pw = vault.get("local")["password"] if vault.get("local") else None
+    # The browser profile is the site's own storage (this fake site keeps the password in localStorage); the check is
+    # that the agent's DB, logs, packets and screenshots never hold it.
+    leaked = [str(f.relative_to(tmp)) for f in tmp.rglob("*") if f.is_file() and pw and "profile" not in f.parts
+              and f.suffix in
+              {".json", ".html", ".log", ".db", ".txt"} and pw.encode() in f.read_bytes()]
+    story.append({"step": "vault", "accounts": accounts, "password_found_in_files": leaked})
+    ok = r["status"] == "submitted" and not leaked and bool(accounts)
+    return {"ok": ok, "final_status": r["status"], "story": story}
 
 
 if __name__ == "__main__":

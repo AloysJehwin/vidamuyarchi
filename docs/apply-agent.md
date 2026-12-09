@@ -173,3 +173,24 @@ as production.
   education, links, the answer's own rule, …), never for opinion questions, never a non-number for "how many".
 - With the gate: qwen2.5:7b 13/14 + 8/8 held out, 0 unsafe, ~1 s per field; gemma4:12b same accuracy at ~30 s;
   gemma3:4b 10/14, 0 unsafe. Default: `APPLY_OLLAMA_MODEL=qwen2.5:7b` (text only, so `APPLY_OLLAMA_VISION=false`).
+
+## Exploring careers sites and accounts (Dec 2026)
+
+`apply.py explore <company> [--run]` starts from `config/careers_sites.csv` (or a Brave Search API hit when
+`APPLY_BRAVE_API_KEY` is set; scraping DuckDuckGo was blocked for every query), types only `APPLY_SEARCH_TERMS` into a
+search box, keeps links whose title and location pass the same triage as board discovery, confirms each on its own
+page and queues it as an `ats=portal` job. The agent loop then opens the job, presses Apply and handles accounts:
+
+- **Navigation**: `llm.Escalating`: local `qwen2.5vl:7b` (reads screenshots) picks one button/link id; Claude
+  (`ANTHROPIC_API_KEY`) is asked when the local answer is unusable or the page stopped changing. Only ids come back,
+  and every click passes `guard.check_action` (deny list, no final submit, links must stay on the company's domains).
+- **Domains**: a job's `raw.hosts` (CSV `hosts` + the start URL's domain + `tenant:<company>`, which admits the
+  company's own subdomain on Workday/Eightfold/Taleo/iCIMS/SuccessFactors but not another company's).
+- **Accounts** (`APPLY_ALLOW_SIGNUP=true`): `auth.detect` tells sign-in, sign-up, emailed code, email link and phone
+  check apart. Email = the agent's Gmail; password = `vault.py`, one random per site; codes and verify links come
+  from the inbox and must be newer than the agent's own request. Sign-up pages' other fields (name, terms) go through
+  the planner, so "I agree to the Terms" is asked once and then reused. CAPTCHA/"press and hold"/SMS → `handoff`.
+  A persistent Chrome profile (`APPLY_CHROME_PROFILE`) keeps the agent signed in.
+- **Approval** covers the application form only: account pages are left out of the plan hash.
+- `apply.py vault list` shows the accounts; `apply.py vault show <site>` prints one password for you (the agent never
+  calls it).

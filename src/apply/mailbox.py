@@ -30,7 +30,28 @@ def _text(msg):
     return re.sub(r"<[^>]+>", " ", " ".join(parts))
 
 
-def recent(since_days=3, limit=200):
+def _utc(date_header):
+    """Mail dates as UTC ISO strings, so they compare with state.now()."""
+    from datetime import timezone
+    if not date_header:
+        return ""
+    try:
+        return parsedate_to_datetime(date_header).astimezone(timezone.utc).replace(microsecond=0).isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+
+def _html(msg):
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        if part.get_content_type() == "text/html":
+            try:
+                return (part.get_payload(decode=True) or b"").decode(part.get_content_charset() or "utf-8", "replace")
+            except Exception:  # noqa: BLE001
+                return ""
+    return ""
+
+
+def recent(since_days=3, limit=200, raw_html=False):
     if not configured():
         return []
     box = imaplib.IMAP4_SSL(config.IMAP_HOST)
@@ -46,8 +67,9 @@ def recent(since_days=3, limit=200):
             msg = email.message_from_bytes(data[0][1])
             out.append({"from": str(make_header(decode_header(msg.get("From", "")))),
                         "subject": str(make_header(decode_header(msg.get("Subject", "")))),
-                        "date": parsedate_to_datetime(msg["Date"]).isoformat() if msg.get("Date") else "",
-                        "text": _text(msg)[:20000]})
+                        "date": _utc(msg.get("Date")),
+                        "text": _text(msg)[:20000],
+                        **({"html": _html(msg)[:200000]} if raw_html else {})})
         return out
     finally:
         try:
@@ -56,13 +78,48 @@ def recent(since_days=3, limit=200):
             pass
 
 
-def find_code(sender_hint, since_days=1):
-    for m in reversed(recent(since_days)):
-        if sender_hint.lower() in (m["from"] + m["subject"]).lower():
+LINK_RE = re.compile(r"https://[^\s\"'<>]+", re.I)
+VERIFY_WORDS = re.compile(r"verif|confirm|activat|validate", re.I)
+
+
+def _from_site(m, sender_hint, since_iso):
+    if since_iso and m["date"] and m["date"] < since_iso:
+        return False
+    return sender_hint.lower() in (m["from"] + " " + m["subject"]).lower()
+
+
+def find_code(sender_hint, since_iso=None, since_days=1):
+    """Newest one-time code from a mail whose sender or subject names the site, sent after since_iso."""
+    for m in reversed(recent(since_days, limit=40)):
+        if _from_site(m, sender_hint, since_iso):
             hit = CODE_RE.search(m["subject"] + " " + m["text"])
             if hit:
                 return hit.group(1)
     return None
+
+
+def find_link(sender_hint, host_ok, since_iso=None, since_days=1):
+    """Newest verify/confirm link on one of the company's own hosts (host_ok) from a mail sent after since_iso."""
+    from urllib.parse import urlparse
+    for m in reversed(recent(since_days, limit=40, raw_html=True)):
+        if not _from_site(m, sender_hint, since_iso):
+            continue
+        for url in LINK_RE.findall(m.get("html", "") + " " + m["text"]):
+            url = url.replace("&amp;", "&").rstrip(".,)")
+            host = (urlparse(url).hostname or "").lower()
+            if host_ok(host) and VERIFY_WORDS.search(url):
+                return url
+    return None
+
+
+def wait_for(fn, seconds, every=10):
+    import time
+    end = time.time() + seconds
+    while True:
+        out = fn()
+        if out or time.time() >= end:
+            return out
+        time.sleep(every)
 
 
 def confirmations(companies, since_days=7):

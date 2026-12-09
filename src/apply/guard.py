@@ -28,12 +28,74 @@ llm llms rag langchain openai linux bash git jenkins ci/cd microservices
 """.split())
 
 BUTTON_DENY = re.compile(r"withdraw|delete|remove account|sign out|log ?out|pay|purchase|buy|apply with (linkedin|"
-                         r"indeed|google|seek)|sign in with|connect|share|refer a friend|unsubscribe", re.I)
+                         r"indeed|google|seek)|sign in with|(sign|log) ?(in|up) (with|using|via) (linkedin|google|"
+                         r"facebook|apple|github|indeed|twitter|x)\b|employee|connect|share|refer a friend|unsubscribe",
+                         re.I)
 SUBMIT_RE = re.compile(r"^\s*(submit( application)?|send application|apply|finish|complete application)\s*$", re.I)
+
+
+AUTH_BUTTON = re.compile(r"^\s*(sign ?in|log ?in|next|continue|create( an| my)? account|create|register|sign ?up|"
+                         r"verify|confirm|submit|send code|done|accept|agree|i agree|yes)\s*$", re.I)
+
+
+INTERNAL = re.compile(r"\b(if you are an? [\w ]{0,30})?employees?\b|internal (candidates?|applicants?)", re.I)
+
+
+def off_limits(item):
+    """Deny-listed text, a link whose surrounding text says it is for the company's employees, or an option inside
+    an open dropdown/menu (choosing one is data entry, which only the planner does)."""
+    return bool(BUTTON_DENY.search(item.get("text") or "") or INTERNAL.search(item.get("context") or "")
+                or item.get("option"))
 
 
 class Refused(Exception):
     pass
+
+
+# Hiring platforms where each company gets its own subdomain: "tenant:nvidia" in a job's hosts allows
+# nvidia.wd5.myworkdayjobs.com but not adobe.wd5.myworkdayjobs.com.
+TENANT_PLATFORMS = ("myworkdayjobs.com", "myworkdaysite.com", "eightfold.ai", "taleo.net", "icims.com",
+                    "successfactors.com", "successfactors.eu", "avature.net", "phenompeople.com")
+
+
+def host_allowed(host, allowed_hosts):
+    """Exact host, a subdomain of an allowed entry (allowed 'microsoft.com' covers 'jobs.careers.microsoft.com'), or
+    the company's own tenant on a shared hiring platform."""
+    host = (host or "").lower()
+    if not allowed_hosts:
+        return True
+    for a in allowed_hosts:
+        if a.startswith("tenant:"):
+            slug = a.split(":", 1)[1].lower()
+            if host.split(".")[0] in {slug, slug.replace("-", "")} and any(host.endswith("." + p) for p in TENANT_PLATFORMS):
+                return True
+        elif host == a or host.endswith("." + a.lstrip(".")):
+            return True
+    return False
+
+
+def check_secret(action, obs, allowed_hosts, expected):
+    """A password or emailed code: typed only into a field of that kind, only on the site it belongs to, and only
+    the exact value the vault or the mailbox produced. Never part of the plan, the packet or a log line."""
+    field = next((f for f in obs["fields"] if f["id"] == action.get("field")), None)
+    if field is None:
+        raise Refused("secret field is not on the page")
+    host = urlparse(obs.get("url", "")).hostname or ""
+    scheme = urlparse(obs.get("url", "")).scheme
+    if scheme not in {"https", "file"}:
+        raise Refused("secrets are typed only on https pages")
+    if not host_allowed(host, allowed_hosts) and scheme != "file":
+        raise Refused(f"secret for another site: page is on {host}")
+    if action.get("kind") == "password":
+        if field.get("type") != "password":
+            raise Refused("a password goes only into a password field")
+    elif action.get("kind") == "code":
+        if not re.fullmatch(r"[0-9A-Za-z]{4,10}", str(action.get("value"))):
+            raise Refused("code has an unexpected shape")
+    else:
+        raise Refused(f"unknown secret action {action.get('kind')!r}")
+    if action.get("value") != expected:
+        raise Refused("secret value differs from the vault/mailbox value")
 
 
 # ── composed text ──────────────────────────────────────────────────────────
@@ -114,28 +176,51 @@ def check_action(action, obs, plan, job, approved=False, allowed_hosts=()):
         if field is None:
             raise Refused(f"field {fid} is not on the page")
         if field.get("type") == "password":
-            raise Refused("password fields are for the user")
+            raise Refused("password fields take only vault passwords (check_secret)")
         entry = plan.get(fid) or plan.get(field.get("plan_key", ""))
         if entry is None:
             raise Refused(f"no approved plan for field {field.get('label')!r}")
         if action.get("value") != entry.get("value"):
             raise Refused(f"value for {field.get('label')!r} differs from the plan")
         return
+    if kind == "search":
+        import config
+        field = next((f for f in obs["fields"] if f["id"] == action.get("field")), None)
+        if field is None or field.get("type") in {"password", "file"}:
+            raise Refused("search box is not on the page")
+        if action.get("value") not in set(config.SEARCH_TERMS) | set(action.get("places") or ()):
+            raise Refused(f"search text {action.get('value')!r} is not a configured search term")
+        return
     if kind == "click":
-        btn = next((b for b in obs["buttons"] if b["id"] == action.get("button")), None)
+        btn = next((b for b in obs["buttons"] + obs.get("links", []) if b["id"] == action.get("button")), None)
         if btn is None:
             raise Refused("button is not on the page")
         text = btn.get("text", "")
-        if BUTTON_DENY.search(text):
-            raise Refused(f"button {text!r} is on the deny list")
+        if btn.get("option") and not action.get("planned_option"):
+            raise Refused(f"{text!r} is a choice inside a list: only the planner (fact bank) picks options")
+        if off_limits(btn):
+            raise Refused(f"button {text!r} is on the deny list (or is for employees)")
+        no_file = not any(f.get("type") == "file" and not f.get("hidden") for f in obs["fields"])
         if btn.get("submit") or SUBMIT_RE.match(text):
             # "Apply now" on a page with no resume upload yet only opens the form: nothing can be submitted yet.
-            opening = action.get("opening") and not any(f.get("type") == "file" and not f.get("hidden") for f in obs["fields"])
-            if not approved and not opening:
+            opening = action.get("opening") and no_file
+            # Sign-in / sign-up / code pages: their buttons send credentials, not the application.
+            auth = action.get("auth") and no_file and AUTH_BUTTON.match(text) and any(
+                f.get("type") == "password" or f.get("auth_code") for f in obs["fields"] if not f.get("hidden"))
+            # The sign-in chooser ("Create an account", "Sign in using <the company>") on a page without the form.
+            chooser = action.get("chooser") and no_file and re.match(
+                r"^\s*(create (an |your )?account|((sign|log) ?(up|in)|register)( (using|with) [\w.&\- ]+)?)\s*$",
+                text, re.I)
+            # Account set-up before the application (agent: portal job, no resume in the plan yet), no file field.
+            onboarding = action.get("onboarding") and no_file
+            # "Next"/"Continue" (often type=submit on identity pages) moves a step; with no resume field on the page it
+            # cannot be the application's final submit.
+            stepping = no_file and re.match(r"^\s*(next|continue|save (and|&) continue|proceed)\s*$", text, re.I)
+            if not approved and not opening and not auth and not chooser and not onboarding and not stepping:
                 raise Refused("submit needs an approved application")
         href = btn.get("href")
-        if href and allowed_hosts and urlparse(href).hostname not in allowed_hosts:
-            raise Refused(f"link leaves the job site: {href}")
+        if href and urlparse(href).scheme in {"http", "https"} and not host_allowed(urlparse(href).hostname, allowed_hosts):
+            raise Refused(f"link leaves the company's sites: {href}")
         return
     if kind in {"scroll", "wait", "ask", "done", "stop"}:
         return

@@ -184,17 +184,20 @@ def _excluded_companies(bank):
 
 def triage(job, excluded, conn=None):
     title, loc = (job.get("title") or "").lower(), (job.get("location") or "").lower()
-    if any(x in (job.get("company") or "").lower() for x in excluded if x):
+    if any(re.search(rf"\b{re.escape(x)}\b", (job.get("company") or "").lower()) for x in excluded if x):
         return "skip", "excluded company"
     if not any(k in title for k in config.TITLE_INCLUDE):
         return "skip", "title not in include list"
-    hit = next((k for k in config.TITLE_EXCLUDE if re.search(rf"\b{re.escape(k)}\b", title)), None)
+    hit = next((k for k in config.TITLE_EXCLUDE if re.search(rf"\b(?:{k})\b", title)), None)
     if hit:
         return "skip", f"title has '{hit}'"
     if config.LOCATIONS and not any(k in loc for k in config.LOCATIONS):
         return "skip", "location"
-    if not INDIA.search(loc) and ELSEWHERE.search(loc):
-        return "skip", "remote but tied to another country"
+    if not INDIA.search(loc):
+        # "Remote" alone is fine; "San Francisco (Remote)" or "Remote - Estonia" means remote within another country.
+        rest = re.sub(r"\b(remote|hybrid|work from home|wfh|anywhere)\b|[()\-,/|;]", " ", loc).strip()
+        if rest or ELSEWHERE.search(loc):
+            return "skip", "remote but tied to another country"
     if job.get("posted_at"):
         try:
             posted = datetime.fromisoformat(job["posted_at"].replace("Z", "+00:00"))

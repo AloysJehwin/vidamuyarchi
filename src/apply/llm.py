@@ -19,12 +19,16 @@ class LLM:
 class Ollama(LLM):
     name = "ollama"
 
+    def __init__(self, model=None, vision=None):
+        self.model = model or config.OLLAMA_MODEL
+        self.vision = config.OLLAMA_VISION if vision is None else vision
+
     def ask_json(self, system, user, image_png=None):
         msg = {"role": "user", "content": user}
-        if image_png and config.OLLAMA_VISION:
+        if image_png and self.vision:
             msg["images"] = [base64.b64encode(image_png).decode()]
-        body = json.dumps({"model": config.OLLAMA_MODEL, "stream": False, "format": "json",
-                           "options": {"temperature": 0},
+        body = json.dumps({"model": self.model, "stream": False, "format": "json",
+                           "options": {"temperature": 0, "num_ctx": config.OLLAMA_NUM_CTX},
                            "messages": [{"role": "system", "content": system}, msg]}).encode()
         req = urllib.request.Request(f"{config.OLLAMA_URL}/api/chat", data=body,
                                      headers={"Content-Type": "application/json"})
@@ -88,6 +92,33 @@ def _parse(text):
         return out if isinstance(out, dict) else None
     except json.JSONDecodeError:
         return None
+
+
+class Escalating(LLM):
+    """Navigation: the local vision model first; Claude when the local one has no usable answer or when the caller
+    says the page is stuck (hard=True). Only button/link ids come back, and the guard checks every click."""
+    name = "escalating"
+
+    def __init__(self, local, remote=None):
+        self.local, self.remote = local, remote
+        self.escalations = 0
+
+    def ask_json(self, system, user, image_png=None, hard=False, valid=None):
+        if not hard:
+            out = self.local.ask_json(system, user, image_png)
+            if out and (valid is None or valid(out)):
+                return out
+        if self.remote is not None and config.ANTHROPIC_API_KEY:
+            self.escalations += 1
+            out = self.remote.ask_json(system, user, image_png)
+            if out and (valid is None or valid(out)):
+                return out
+        return None
+
+
+def get_nav():
+    local = Ollama(model=config.NAV_MODEL, vision=True)
+    return Escalating(local, Anthropic() if config.NAV_ESCALATE else None)
 
 
 def get(name=None):
