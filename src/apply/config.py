@@ -52,9 +52,11 @@ TITLE_INCLUDE = env("APPLY_TITLE_INCLUDE", ["software engineer", "backend", "sde
                                             "forward deployed engineer", "devops engineer", "cloud engineer",
                                             "data engineer", "machine learning engineer", "ai engineer",
                                             "software development engineer", "new grad", "graduate engineer"])
-TITLE_EXCLUDE = env("APPLY_TITLE_EXCLUDE", ["senior", "sr", "staff", "principal", "director", "manager", "head of",
-                                            "intern", "vp", "lead", "architect", "sales", "recruit", "android", "ios",
-                                            "advocate", "ii[i]+", "iv", "l[4-9]", "(?:engineer|sde|developer) ?[3-9]"])
+# Senior and level-3 titles are in (the user's choice, 2026-12-09); staff/principal/lead and level 4+ stay out.
+TITLE_EXCLUDE = env("APPLY_TITLE_EXCLUDE", ["staff", "principal", "director", "manager", "head of", "intern", "vp",
+                                            "lead", "architect", "sales", "recruit", "android", "ios", "advocate",
+                                            "developer relations", "devrel", "brand",
+                                            "iv", "l[5-9]", "(?:engineer|sde|developer) ?[4-9]"])
 LOCATIONS = env("APPLY_LOCATIONS", ["india", "bengaluru", "bangalore", "remote", "hyderabad", "pune", "chennai"])
 MAX_POSTING_AGE_DAYS = env("APPLY_MAX_POSTING_AGE_DAYS", 120)   # boards keep postings open for months
 HTTP_TIMEOUT = env("APPLY_HTTP_TIMEOUT", 20)
@@ -66,6 +68,11 @@ PER_COMPANY_30D = env("APPLY_PER_COMPANY_30D", 2)
 # Safety
 REQUIRE_APPROVAL = env("APPLY_REQUIRE_APPROVAL", True)
 AUTO_SUBMIT_ATS = env("APPLY_AUTO_SUBMIT_ATS", [])   # e.g. greenhouse,lever once trusted; empty = never
+# Live mode: submit every application the agent filled, without waiting for approval (the user's choice,
+# 2026-12-09). The guard still checks every typed value; CAPTCHAs and unanswered questions still stop that one job.
+AUTO_SUBMIT = env("APPLY_AUTO_SUBMIT", False)
+LIVE_HOURS = env("APPLY_LIVE_HOURS", 3.75)
+LIVE_EXPLORE_SHARE = env("APPLY_LIVE_EXPLORE_SHARE", 0.35)   # at most this share of the window goes to exploring
 MAX_STEPS = env("APPLY_MAX_STEPS", 80)
 MAX_SECONDS = env("APPLY_MAX_SECONDS", 600)
 STUCK_STEPS = env("APPLY_STUCK_STEPS", 3)

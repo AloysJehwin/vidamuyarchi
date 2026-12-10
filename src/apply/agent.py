@@ -306,13 +306,46 @@ img{{max-width:100%;border:1px solid #ccc}}</style>
                 if plan_hash(self.plan) != app["approval_token"]:
                     return self._finish("filled", page, "the form changed since approval; review again")
                 if submitted_click:
+                    seen = "; ".join(f"{r['status']} {r['body'][:160]}" for r in getattr(self, "submit_replies", [])
+                                     if "graphql" in r["url"] or "apply" in r["url"] or "submit" in r["url"])
                     return self._finish("paused", page, "submit clicked but no success page: check before retrying"
-                                        + (f"; errors: {obs['errors'][:3]}" if obs["errors"] else ""))
+                                        + (f"; errors: {obs['errors'][:3]}" if obs["errors"] else "")
+                                        + (f"; site replied: {seen[:400]}" if seen else ""))
                 if not state.transition(self.conn, self.app["app_id"], "approved", "submitting"):
                     return self._finish("paused", page, "application is not in 'approved' state")
+                # Record what the site answers to the submit (status + start of the body): a silent refusal
+                # (spam/bot check, validation) leaves no trace on the page otherwise.
+                replies = []
+
+                def _reply(resp):
+                    try:
+                        if resp.request.method in ("POST", "PUT") and resp.request.resource_type in ("xhr", "fetch", "document"):
+                            body = ""
+                            try:
+                                body = resp.text()[:400]
+                            except Exception:  # noqa: BLE001
+                                pass
+                            replies.append({"url": resp.url[:160], "status": resp.status, "body": body})
+                    except Exception:  # noqa: BLE001
+                        pass
+                page.on("response", _reply)
+                console = []
+                _con = lambda m: console.append(f"{m.type}: {m.text[:200]}") if m.type in ("error", "warning") else None  # noqa: E731
+                page.on("console", _con)
                 self._click(page, obs, sub, approved, hosts)
                 submitted_click = True
-                page.wait_for_timeout(2500)
+                # Uploads and bot checks can take a while: wait for the page to change before judging.
+                for _ in range(20):
+                    page.wait_for_timeout(1000)
+                    if self.adapter.is_success(pg.observe(page)):
+                        break
+                page.remove_listener("response", _reply)
+                page.remove_listener("console", _con)
+                trail = [{"url": r["url"].split("?op=")[-1][:80], "status": r["status"], "body": r["body"][:120]}
+                         for r in replies[-15:]]
+                self._log(obs, {"kind": "submit_reply"}, "ok",
+                          json.dumps({"requests": trail, "console": console[-8:]})[:4000])
+                self.submit_replies = replies[-15:]
                 continue
             opener = self.adapter.open_button(obs)
             if opener and not any(f["type"] == "file" for f in visible):

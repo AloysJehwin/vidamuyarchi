@@ -30,6 +30,7 @@ This folder is **not a git repo** and has **no tests**. The live `state.db`, `.e
 | `src/n8n/build_workflows.py` | **Generates** `src/n8n/workflows/*.json` |
 | `scripts/deploy.sh` | One-shot deploy from the Mac |
 | `scripts/linkedin_daily.sh` | Cron runner for the LinkedIn phases |
+| `scripts/apply_daily.sh` | Cron runner for the apply agent's daily window; `scripts/set_anthropic_key.sh` stores the Claude key on the Razer (hidden prompt) |
 | `config/private/` | Gitignored; the resume PDF and `n8n.json` (approver email, sheet ID, server path) |
 
 ## Conventions
@@ -51,12 +52,12 @@ This folder is **not a git repo** and has **no tests**. The live `state.db`, `.e
 - Caps: 50 first touches/day, 25 follow-ups/day, per-company daily/monthly caps from the CSV, bounce breaker, the user's employer excluded (`EXCLUDED_COMPANIES` in `private_profile.py`), one follow-up per person ever, no send retries.
 - LinkedIn account safety: 15 invites/day, 90/rolling week, send hours 08–22. The Python script enforces these; the shell runner only sequences phases.
 - `deploy.sh` imports workflows **inactive** and never activates them; the user activates by hand in the n8n editor.
-- Apply agent: nothing is typed that `guard.py` cannot trace to the fact bank; submit needs an approval whose token is the plan hash; the agent never solves CAPTCHAs or phone/SMS checks (it hands them to the user). With `APPLY_ALLOW_SIGNUP` (on at the user's request, 2026-12-09) it may create accounts with the agent's Gmail: passwords come only from `vault.py` (per site, encrypted, key on the Razer), are typed only on that site, and never reach plans, logs, packets or an LLM; emailed codes/links must arrive after the agent asked. No "Sign in with Google/LinkedIn".
+- Apply agent: nothing is typed that `guard.py` cannot trace to the fact bank; submit needs an approval whose token is the plan hash (in live mode with `APPLY_AUTO_SUBMIT=true`, set at the user's request on 2026-12-09, the agent approves its own filled plans: up to `APPLY_DAILY_CAP`=50/day, 2 per company per 30 days); the agent never solves CAPTCHAs or phone/SMS checks (it hands them to the user). With `APPLY_ALLOW_SIGNUP` (on at the user's request, 2026-12-09) it may create accounts with the agent's Gmail: passwords come only from `vault.py` (per site, encrypted, key on the Razer), are typed only on that site, and never reach plans, logs, packets or an LLM; emailed codes/links must arrive after the agent asked. No "Sign in with Google/LinkedIn".
 
 ## Schedules (IST)
 
 n8n: Intake & Verify every 20 min 19:00–23:40 · Find & Send 09:30 (approval email before sending) · Follow-ups 14:00 · Bounce Scan 21:00.
-Cron (Razer): LinkedIn full run 09:03, harvest-only 15:40 (under `xvfb-run`, `HEADED=1`).
+Cron (Razer): LinkedIn full run 09:03, harvest-only 15:40 (under `xvfb-run`, `HEADED=1`); apply agent window 11:00 for 3.75 h (`scripts/apply_daily.sh`, log `~/apply_daily.log`, report `src/apply/data/reports/<date>.json`).
 
 ## Deploy & run
 

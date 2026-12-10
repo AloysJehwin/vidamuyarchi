@@ -47,6 +47,24 @@ OBSERVE_JS = r"""
     if (!parts.length && el.name) parts.push(el.name);
     return parts.join(' ').trim();
   };
+  // Some forms (Ashby) mark a question required only with a class or an asterisk on its title, not on the input.
+  const REQ = el => !!el && (/(^|[_\s-])required/i.test(el.className || '') || /\*\s*$/.test(ltxt(el) || '')
+                             || !!el.querySelector('[class*="required"], abbr[title*="required" i]'));
+  const titleRequired = el => {
+    if (el.id) { const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l && REQ(l)) return true; }
+    const entry = el.closest('fieldset, [class*="fieldEntry"], [class*="field-entry"], .field, .application-question, .form-group');
+    if (!entry) return false;
+    const t = entry.querySelector('legend, label, [class*="title"], [class*="label"]');
+    return !!(t && !t.contains(el) && REQ(t));
+  };
+  // A Yes/No pair of toggle buttons, possibly with a hidden input that stores the answer.
+  const yesNoButtons = box => {
+    const kids = [...box.children];
+    const bs = kids.filter(c => c.tagName === 'BUTTON');
+    if (bs.length !== 2 || kids.some(c => c.tagName !== 'BUTTON' && !(c.tagName === 'INPUT' && !vis(c)))) return null;
+    const t = bs.map(b => txt(b).trim().toLowerCase()).sort().join('/');
+    return t === 'no/yes' ? bs : null;
+  };
   const fields = [], groups = {};
   for (const el of document.querySelectorAll('input, select, textarea, [role="combobox"]')) {
     const type = (el.tagName === 'SELECT') ? 'select' : (el.tagName === 'TEXTAREA') ? 'textarea'
@@ -57,6 +75,7 @@ OBSERVE_JS = r"""
     // Site chrome (locale switchers, search boxes, newsletter sign-ups) is not part of the application.
     if (el.closest('header, footer, nav, [role=banner], [role=contentinfo], [role=navigation], [role=search]')) continue;
     if (el.tagName === 'BUTTON') continue;
+    if (el.parentElement && yesNoButtons(el.parentElement)) continue;   // answered through its Yes/No buttons
     if (type !== 'file' && type !== 'radio' && type !== 'checkbox') {
       const r = el.getBoundingClientRect();
       const st = getComputedStyle(el);
@@ -65,7 +84,7 @@ OBSERVE_JS = r"""
     }
     const hidden = !vis(el) && type !== 'file';
     const required = el.required || el.getAttribute('aria-required') === 'true'
-                     || /\*\s*$/.test(labelOf(el));
+                     || /\*\s*$/.test(labelOf(el)) || titleRequired(el);
     if (type === 'radio' || (type === 'checkbox' && el.name && document.querySelectorAll(`input[type=checkbox][name="${CSS.escape(el.name)}"]`).length > 1)) {
       const key = type + ':' + (el.name || tag(el));
       if (!groups[key]) {
@@ -101,10 +120,30 @@ OBSERVE_JS = r"""
       f.options = lb ? [...lb.querySelectorAll('[role="option"]')].map(o => ({ label: txt(o), ref: tag(o) })) : []; }
     fields.push(f);
   }
+  // Yes/No answered by a pair of toggle buttons (Ashby and others): one question with two options.
+  const cap = t => { t = t.trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const choiceButtons = new Set();
+  for (const box of document.querySelectorAll('div, span, fieldset')) {
+    const bs = yesNoButtons(box);
+    if (!bs) continue;
+    if (box.closest('header, footer, nav, [role=dialog]')) continue;
+    bs.forEach(b => choiceButtons.add(b));
+    let title = '', req = false;
+    for (let a = box.parentElement, d = 0; a && d < 3 && !title; a = a.parentElement, d++) {
+      const l = [...a.querySelectorAll('label, legend, [class*="title"], [class*="label"], [class*="question"]')]
+                .find(x => !x.contains(box) && !box.contains(x) && ltxt(x) && !GENERIC.test(ltxt(x)));
+      if (l) { title = ltxt(l); req = REQ(l); }
+    }
+    if (!title) continue;
+    const pressed = bs.filter(b => b.getAttribute('aria-pressed') === 'true' || /selected|active|checked/i.test(b.className));
+    fields.push({ id: 'y:' + tag(bs[0]), type: 'radio', label: title, required: req, hidden: !vis(bs[0]),
+                  options: bs.map(b => ({ label: cap(txt(b)), value: txt(b).toLowerCase(), ref: tag(b), button: true })),
+                  value: pressed.map(b => cap(txt(b))) });
+  }
   const dialog = [...document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]')].find(vis) || null;
   const buttons = [];
   for (const el of document.querySelectorAll('button, input[type=submit], a[role=button], a.button, a[class*="btn"], a[href*="apply"]')) {
-    if (!vis(el)) continue;
+    if (!vis(el) || choiceButtons.has(el)) continue;
     buttons.push({ id: tag(el), text: (txt(el) || el.value || el.getAttribute('aria-label') || '').slice(0, 80),
                    submit: el.type === 'submit' || (el.tagName === 'INPUT' && el.type === 'submit'),
                    option: !!el.closest('[role=listbox], [role=option], [role=menu], [role=menuitem], [role=tree], select, datalist'),
@@ -189,6 +228,10 @@ def act(page, action, obs):
         wanted = value if isinstance(value, list) else [value]
         for opt in field["options"]:
             el = _loc(page, opt["ref"])
+            if opt.get("button"):
+                if opt["label"] in wanted and opt["label"] not in (field.get("value") or []):
+                    el.click(timeout=10000)
+                continue
             if opt["label"] in wanted:
                 el.check(timeout=10000, force=True)
             elif ftype == "checkbox" and el.is_checked():

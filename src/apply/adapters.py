@@ -43,10 +43,11 @@ class Greenhouse(Adapter):
     hosts = ("boards.greenhouse.io", "job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "boards.eu.greenhouse.io")
 
     def form_url(self, job):
-        # absolute_url often points at the company's own careers page, which wraps the form in an iframe;
-        # Greenhouse's hosted page carries the same form directly.
+        # absolute_url often points at the company's own careers page, which wraps the form in an iframe, and the
+        # hosted page redirects there when the board has a custom URL (Okta's redirect target was a 404).
+        # The embed form never redirects and carries the same form.
         if job.get("board") and job.get("external_id") and job.get("board") != "trial":
-            return f"https://job-boards.greenhouse.io/{job['board']}/jobs/{job['external_id']}"
+            return f"https://job-boards.greenhouse.io/embed/job_app?for={job['board']}&token={job['external_id']}"
         return job.get("apply_url") or job.get("url")
 
 

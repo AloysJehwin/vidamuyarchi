@@ -1,17 +1,65 @@
 company_key,company,ats,token,jobs
+abridge,Abridge,ashby,abridge,33
+adyen,Adyen,greenhouse,adyen,234
+agoda,Agoda,greenhouse,agoda,306
+airbnb,Airbnb,greenhouse,airbnb,
 anthropic,Anthropic,greenhouse,anthropic,682
+atlan,Atlan,ashby,atlan,
+block,Block,greenhouse,block,183
+cerebras,Cerebras,ashby,cerebras,109
+clickhouse,ClickHouse,ashby,clickhouse,
 cohere,Cohere,ashby,cohere,109
+coinbase,Coinbase,greenhouse,coinbase,255
 confluent,Confluent,ashby,confluent,0
+cred,CRED,lever,cred,11
 databricks,Databricks,greenhouse,databricks,819
 datadog,Datadog,greenhouse,datadog,395
+druva,Druva,greenhouse,druva,
+elastic,Elastic,greenhouse,elastic,
+elevenlabs,ElevenLabs,ashby,elevenlabs,87
+fampay,FamPay,lever,fampay,
+figma,Figma,greenhouse,figma,
+fivetran,Fivetran,greenhouse,fivetran,
 freshworks,Freshworks,lever,freshworks,0
+gitlab,GitLab,greenhouse,gitlab,
+groww,Groww,greenhouse,groww,11
+harnessinc,Harness,greenhouse,harnessinc,
+harvey,Harvey,ashby,harvey,349
+hevodata,Hevo Data,lever,hevodata,
+inmobi,InMobi,greenhouse,inmobi,68
+jetbrains,JetBrains,greenhouse,jetbrains,5
 langchain,LangChain,ashby,langchain,104
 linkedin,LinkedIn,lever,linkedin,23
+llamaindex,LlamaIndex,ashby,llamaindex,5
+meesho,Meesho,lever,meesho,62
+mindtickle,Mindtickle,lever,mindtickle,
 mongodb,MongoDB,greenhouse,mongodb,437
+newrelic,New Relic,greenhouse,newrelic,
+notion,Notion,ashby,notion,
+observe-ai,Observe.AI,greenhouse,observeai,10
+okta,Okta,greenhouse,okta,
 openai,OpenAI,ashby,openai,882
+optiver,Optiver,greenhouse,optiver,0
+paytm,Paytm,lever,paytm,
 perplexity,Perplexity,ashby,perplexity,146
+pinecone,Pinecone,ashby,pinecone,9
+purestorage,Pure Storage,greenhouse,purestorage,
+redis,Redis,ashby,redis,
+rubrik,Rubrik,greenhouse,rubrik,
+runway,Runway,ashby,runway,3
+sarvam-ai,Sarvam AI,ashby,sarvam,47
 scale-ai,Scale AI,greenhouse,scaleai,160
+sierra,Sierra AI,ashby,sierra,200
+singlestore,SingleStore,greenhouse,singlestore,
 snowflake,Snowflake,ashby,snowflake,417
+spotdraft,SpotDraft,ashby,spotdraft,
+starburst,Starburst,greenhouse,starburst,
 stripe,Stripe,greenhouse,stripe,736
+supabase,Supabase,ashby,supabase,
+temporal,Temporal,ashby,temporal,
+thoughtworks,Thoughtworks,ashby,thoughtworks,45
 together-ai,Together AI,greenhouse,togetherai,84
 twilio,Twilio,greenhouse,twilio,101
+yugabyte,Yugabyte,greenhouse,yugabyte,
+zeta,Zeta,lever,zeta,38
+zscaler,Zscaler,greenhouse,zscaler,

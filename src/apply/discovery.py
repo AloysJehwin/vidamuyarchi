@@ -193,6 +193,10 @@ def triage(job, excluded, conn=None):
         return "skip", f"title has '{hit}'"
     if config.LOCATIONS and not any(k in loc for k in config.LOCATIONS):
         return "skip", "location"
+    # "Software Engineer (Japan, Singapore)" with a remote location: the title names where the role is.
+    where = " ".join(re.findall(r"\(([^)]*)\)", title)) + " " + (title.rsplit(" - ", 1)[-1] if " - " in title else "")
+    if ELSEWHERE.search(where) and not INDIA.search(where):
+        return "skip", "title names another country"
     if not INDIA.search(loc):
         # "Remote" alone is fine; "San Francisco (Remote)" or "Remote - Estonia" means remote within another country.
         rest = re.sub(r"\b(remote|hybrid|work from home|wfh|anywhere)\b|[()\-,/|;]", " ", loc).strip()

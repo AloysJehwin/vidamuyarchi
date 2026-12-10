@@ -194,3 +194,12 @@ page and queues it as an `ats=portal` job. The agent loop then opens the job, pr
 - **Approval** covers the application form only: account pages are left out of the plan hash.
 - `apply.py vault list` shows the accounts; `apply.py vault show <site>` prints one password for you (the agent never
   calls it).
+
+## Live mode (Dec 2026)
+
+`scripts/apply_daily.sh` (cron 11:00 IST, 3.75 h, under xvfb, with a lock) runs `apply.py live`: refresh the 64 boards
+in `config/ats_boards.csv`, explore the careers sites for at most 35% of the window, then work through jobs
+(boards first, newest first): dry run → if filled and no CAPTCHA → approve its own plan hash → submit. Stops at
+`APPLY_DAILY_CAP` (50) or the end of the window. Jobs left `needs_answers`, `paused` or `handoff` are retried the
+next day; open questions wait for `apply.py answer`. Report: `data/reports/<date>.json`.
+`scripts/set_anthropic_key.sh` asks for the Claude key with a hidden prompt and stores it in the Razer's `.env`.

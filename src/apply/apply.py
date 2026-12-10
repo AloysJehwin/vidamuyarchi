@@ -179,6 +179,79 @@ def cmd_vault(args):
     return {"ok": True, "site": vault.site_key(args.site), "username": entry["username"], "password": entry["password"]}
 
 
+def _next_jobs(conn, limit=200):
+    """Jobs to work on now: never tried, or tried before today and left unfinished. Boards first (no accounts),
+    newest postings first."""
+    today = state.now()[:10]
+    return conn.execute("""
+        SELECT j.job_id FROM jobs j LEFT JOIN applications a USING(job_id)
+        WHERE j.verdict='apply' AND (a.status IS NULL OR (a.status IN ('planned','needs_answers','paused','filled')
+                                                          AND substr(a.updated_at,1,10) < ?))
+        ORDER BY CASE WHEN j.ats='portal' THEN 1 ELSE 0 END, j.posted_at DESC LIMIT ?""", (today, limit)).fetchall()
+
+
+def cmd_live(args):
+    """The daily window: refresh boards, explore careers sites, then fill and (with APPLY_AUTO_SUBMIT) submit until
+    the daily cap or the time runs out. Writes data/reports/<date>.json."""
+    import time
+    import explore
+    started = time.time()
+    deadline = started + args.hours * 3600
+    conn = state.connect()
+    bank = _bank(args)
+    llm, nav = llm_mod.get(), llm_mod.get_nav()
+    rep = {"started": state.now(), "auto_submit": config.AUTO_SUBMIT, "daily_cap": config.DAILY_CAP,
+           "explored": [], "results": [], "submitted": 0, "filled_waiting": 0}
+    try:
+        rep["discover"] = {k: v for k, v in discovery.discover(conn, bank).items() if k != "skip_reasons"}
+    except Exception as e:  # noqa: BLE001
+        rep["discover"] = {"error": str(e)}
+    if not args.no_explore:
+        explore_until = started + args.hours * 3600 * config.LIVE_EXPLORE_SHARE
+        for company in explore.sites():
+            if time.time() > explore_until:
+                break
+            try:
+                r = explore.explore(explore.sites()[company]["company"], conn, bank, nav=nav)
+                rep["explored"].append({"company": company, "status": r.get("status") or r.get("error"),
+                                        "jobs": len(r.get("jobs") or [])})
+            except Exception as e:  # noqa: BLE001
+                rep["explored"].append({"company": company, "error": f"{type(e).__name__}: {e}"[:200]})
+    for (job_id,) in _next_jobs(conn):
+        if time.time() > deadline or state.submitted_today(conn) >= config.DAILY_CAP:
+            break
+        job = state.get_job(conn, job_id)
+        if state.company_recent(conn, job["company"]) >= config.PER_COMPANY_30D:
+            continue
+        row = {"job_id": job_id, "company": job["company"], "title": job["title"]}
+        try:
+            r = agent.Run(job, bank, conn, llm, mode="dry_run", nav=nav).go()
+            row.update(status=r["status"], reason=r["reason"])
+            app = state.application(conn, job_id=job_id)
+            if r["status"] == "filled" and config.AUTO_SUBMIT and not app["captcha"]:
+                token = agent.plan_hash(app["plan"])
+                state.transition(conn, app["app_id"], "filled", "approved", approved_at=state.now(),
+                                 approval_token=token)
+                r = agent.Run(job, bank, conn, llm, mode="submit", nav=nav).go()
+                row.update(status=r["status"], reason=r["reason"])
+            rep["submitted"] += row["status"] == "submitted"
+            rep["filled_waiting"] += row["status"] == "filled"
+        except Exception as e:  # noqa: BLE001 — one bad site never stops the window
+            row.update(status="error", reason=f"{type(e).__name__}: {e}"[:200])
+        rep["results"].append(row)
+        config.log(f"live: {row['status']} {job['company']} — {job['title']} {row.get('reason') or ''}")
+    rep["finished"] = state.now()
+    rep["minutes"] = round((time.time() - started) / 60)
+    rep["open_questions"] = conn.execute("SELECT COUNT(*) FROM questions WHERE answer IS NULL").fetchone()[0]
+    out_dir = config.DATA_DIR / "reports"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{rep['started'][:10]}.json").write_text(json.dumps(rep, indent=2, ensure_ascii=False))
+    from collections import Counter
+    return {"ok": True, "submitted": rep["submitted"], "filled_waiting": rep["filled_waiting"],
+            "statuses": dict(Counter(r["status"] for r in rep["results"])), "minutes": rep["minutes"],
+            "open_questions": rep["open_questions"], "report": str(out_dir / f"{rep['started'][:10]}.json")}
+
+
 def cmd_trial(args):
     import trial
     return trial.run_all(headed=args.headed)
@@ -199,6 +272,8 @@ def main():
     s = sub.add_parser("submit"); s.add_argument("app_id", type=int); s.add_argument("--headed", action="store_true")
     sub.add_parser("status")
     sub.add_parser("mailcheck")
+    s = sub.add_parser("live"); s.add_argument("--hours", type=float, default=config.LIVE_HOURS)
+    s.add_argument("--no-explore", action="store_true")
     s = sub.add_parser("explore"); s.add_argument("company"); s.add_argument("--url"); s.add_argument("--limit", type=int)
     s.add_argument("--run", action="store_true"); s.add_argument("--headed", action="store_true")
     s = sub.add_parser("vault"); s.add_argument("action", choices=["list", "show"]); s.add_argument("site", nargs="?")
